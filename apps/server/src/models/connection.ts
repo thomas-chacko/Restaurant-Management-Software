@@ -26,7 +26,7 @@ const client = postgres(process.env.DATABASE_URL, {
  * This is what we'll use to query the database
  * 
  * Usage:
- *   import { db } from './db/connection';
+ *   import { db } from './models/connection';
  *   const users = await db.select().from(schema.users);
  */
 export const db = drizzle(client, { 

@@ -5,8 +5,8 @@ import dotenv from 'dotenv';
 dotenv.config();
 
 export default defineConfig({
-  // Where our schema definitions are
-  schema: './src/db/schema/index.ts',
+  // Where our schema definitions are (without connection to avoid circular deps)
+  schema: './src/models/schema.ts',
   
   // Where to output generated migrations
   out: './drizzle',

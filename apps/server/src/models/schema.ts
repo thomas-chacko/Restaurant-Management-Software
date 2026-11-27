@@ -1,12 +1,11 @@
 /**
- * SCHEMA INDEX
+ * SCHEMA EXPORTS
  * 
- * Exports all database schemas in one place
- * This is the "table of contents" for our database
+ * Exports all table schemas (without connection to avoid circular dependency)
  * 
  * Usage:
- *   import { users, orders, menuItems } from './db/schema';
- *   const allUsers = await db.select().from(users);
+ *   import * as schema from './models/schema';
+ *   const allUsers = await db.select().from(schema.users);
  */
 
 // Export all schemas
