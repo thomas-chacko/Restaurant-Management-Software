@@ -5,8 +5,7 @@ Restaurant management software for one restaurant. Waiters take orders, the kitc
 ## Stack
 
 - `apps/server/`: Node.js + Express + TypeScript, Drizzle ORM, Zod, Socket.IO
-- `apps/client/`: Next.js (App Router) + TypeScript + Tailwind, admin/manager/kitchen/delivery screens
-- `apps/waiter-pwa/`: Vite + React + TypeScript PWA for waiters, vite-plugin-pwa
+- `apps/client/`: Next.js (App Router) + TypeScript + Tailwind, all roles (admin/manager/waiter/kitchen/delivery) with role-based routing
 - Database: PostgreSQL (Neon in production, Docker locally)
 - Redis: used later for queues and the Socket.IO adapter, not required in early phases
 - Images: Cloudinary, with signed uploads only
@@ -17,11 +16,11 @@ Restaurant management software for one restaurant. Waiters take orders, the kitc
 Restaurant-Management-Software/
 ├── apps/
 │   ├── server/      (backend API)
-│   ├── client/      (web frontend)
-│   └── waiter-pwa/  (waiter PWA)
+│   └── client/      (web frontend - all roles)
 ├── docs/
 │   ├── Architecture.md
-│   └── business-rules.md
+│   ├── business-rules.md
+│   └── PROJECT-STRUCTURE.md
 ├── package.json     (root scripts)
 ├── .gitignore
 ├── README.md
@@ -54,7 +53,6 @@ Run from root directory:
 Or run individual apps:
 - `npm run dev:server` - Start backend only
 - `npm run dev:client` - Start web app only
-- `npm run dev:pwa` - Start waiter PWA only
 
 Run typecheck, lint, and tests before saying a task is done. Report any failures honestly.
 

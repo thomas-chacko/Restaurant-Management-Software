@@ -18,14 +18,13 @@ This system manages all aspects of restaurant operations for a single location:
 
 ## 🏗️ Architecture
 
-Simple multi-app structure:
-
 ```
 apps/
-├── server/       # Node.js + Express API (Backend)
-├── client/       # Next.js web app (Admin, Manager, Kitchen, Delivery)
-└── waiter-pwa/   # React PWA (Waiter app with offline support)
+├── server/   # Node.js + Express API (Backend)
+└── client/   # Next.js web app (All roles: Admin, Manager, Waiter, Kitchen, Delivery)
 ```
+
+All roles are served from a single Next.js app with role-based routing.
 
 ---
 
@@ -40,10 +39,8 @@ apps/
 - **JWT** (Authentication)
 
 ### Frontend
-- **Next.js 14+** (App Router) - Web app
-- **Vite** + **React** - Waiter PWA
-- **TypeScript**
-- **Tailwind CSS**
+- **Next.js 15+** (App Router) - All roles
+- **TypeScript** + **Tailwind CSS**
 - **Shadcn/ui** (UI components)
 - **React Query** (Data fetching)
 - **Socket.IO client** (Real-time)
@@ -58,7 +55,7 @@ apps/
 ## 📋 Prerequisites
 
 - **Node.js** 20+ LTS
-- **npm** (comes with Node.js)
+- **npm**
 - **PostgreSQL** 15+ (or Docker)
 - **Git**
 
@@ -76,20 +73,14 @@ cd Restaurant-Management-Software
 ### 2. Install dependencies
 
 ```bash
-# Install all apps at once
 npm run install:all
 ```
 
 ### 3. Set up environment variables
 
 ```bash
-# First time setup
-npm run install:all
-
-# Copy environment files
 cp apps/server/.env.example apps/server/.env
 cp apps/client/.env.example apps/client/.env
-cp apps/waiter-pwa/.env.example apps/waiter-pwa/.env
 
 # Edit with your values
 nano apps/server/.env
@@ -97,15 +88,14 @@ nano apps/server/.env
 
 **apps/server/.env**
 ```env
-DATABASE_URL=postgresql://user:pass@localhost:5432/restaurant
-JWT_SECRET=your-secret-key-here
+DATABASE_URL=postgresql://user:pass@localhost:5432/restaurant_db
+JWT_SECRET=your-secret-key-min-32-chars
 PORT=3001
 NODE_ENV=development
-
-# Cloudinary (get from cloudinary.com)
-CLOUDINARY_CLOUD_NAME=your-cloud-name
-CLOUDINARY_API_KEY=your-api-key
-CLOUDINARY_API_SECRET=your-api-secret
+CORS_ORIGIN=http://localhost:3000
+CLOUDINARY_CLOUD_NAME=
+CLOUDINARY_API_KEY=
+CLOUDINARY_API_SECRET=
 ```
 
 **apps/client/.env**
@@ -114,85 +104,60 @@ NEXT_PUBLIC_API_URL=http://localhost:3001
 NEXT_PUBLIC_SOCKET_URL=http://localhost:3001
 ```
 
-**apps/waiter-pwa/.env**
-```env
-VITE_API_URL=http://localhost:3001
-VITE_SOCKET_URL=http://localhost:3001
-```
-
 ### 4. Set up the database
 
-**Option A: Local PostgreSQL**
-```bash
-# Create database
-createdb restaurant
-
-# Run migrations
-cd apps/server && npm run db:migrate
-
-# Seed sample data (optional)
-npm run db:seed
-```
-
-**Option B: Docker**
 ```bash
 # Start PostgreSQL in Docker
 docker run -d \
   --name restaurant-db \
-  -e POSTGRES_PASSWORD=password \
-  -e POSTGRES_DB=restaurant \
+  -e POSTGRES_PASSWORD=postgres \
+  -e POSTGRES_DB=restaurant_db \
   -p 5432:5432 \
   postgres:15
 
-# Then run migrations
+# Run migrations
 cd apps/server && npm run db:migrate
 ```
 
-### 5. Start development servers
+### 5. Start development
 
 ```bash
-# Start all apps (one command!)
 npm run dev
 ```
 
 This starts:
 - **Backend API**: http://localhost:3001
 - **Web App**: http://localhost:3000
-- **Waiter PWA**: http://localhost:5173
-
-Or start individual apps:
-```bash
-npm run dev:server      # Backend only
-npm run dev:client      # Web app only
-npm run dev:pwa         # PWA only
-```
 
 ---
 
-## 📦 Available Commands
+## 📦 Commands
 
 ```bash
+# Install
+npm run install:all       # Install all dependencies
+
 # Development
-npm run install:all   # Install all dependencies
-npm run dev           # Start all apps
-npm run dev:server    # Start backend only
-npm run dev:client    # Start web app only
-npm run dev:pwa       # Start PWA only
+npm run dev               # Start all apps
+npm run dev:server        # Backend only
+npm run dev:client        # Frontend only
 
 # Build
-npm run build         # Build all apps
+npm run build             # Build all apps
 npm run build:server
 npm run build:client
-npm run build:pwa
 
-# Linting
-npm run lint          # Lint all apps
-
-# Testing
-npm run test          # Test all apps
+# Quality
+npm run lint              # Lint all apps
+npm run test              # Test all apps
 
 # Clean
-npm run clean         # Remove build artifacts
+npm run clean             # Remove build artifacts
+
+# Database (run from apps/server)
+npm run db:generate       # Generate migrations from schema
+npm run db:migrate        # Apply migrations
+npm run db:studio         # Open Drizzle Studio (DB browser)
 ```
 
 ---
@@ -213,47 +178,48 @@ npm run clean         # Remove build artifacts
 
 ### Dine-in
 ```
-Waiter (take order) → Kitchen (cook) → Waiter (serve) → Manager (bill) → Completed
+Waiter creates order → Kitchen cooks → Waiter serves → Manager bills → Completed
 ```
 
 ### Delivery
 ```
-Waiter (take order) → Kitchen (cook) → Manager (assign rider) → 
-Delivery (deliver) → Delivery (hand in cash) → Manager (close bill) → Completed
+Waiter creates order → Kitchen cooks → Manager assigns rider →
+Rider delivers → Rider hands in cash → Manager closes → Completed
 ```
 
 ---
 
 ## 🔐 Security
 
-- **Passwords**: Hashed with argon2id
-- **Authentication**: JWT with httpOnly cookies
-- **Authorization**: Every API route checks role permissions
-- **Validation**: All inputs validated with Zod on server
-- **SQL Injection**: Protected via Drizzle ORM parameterized queries
-- **Audit Logging**: All sensitive actions logged
+- Passwords hashed with **argon2id**
+- **JWT** authentication with httpOnly cookies
+- Every API route checks **role permissions** server-side
+- All inputs validated with **Zod**
+- SQL injection protected via **Drizzle ORM**
+- All sensitive actions written to **audit_logs**
 
 ---
 
 ## 💰 Money Handling
 
-**All money stored as integer paise (1 rupee = 100 paise)**
+All money stored as **integer paise** (₹1 = 100 paise).
 
-- ₹150.00 → stored as `15000`
-- ₹99.50 → stored as `9950`
+```
+₹150.00 → stored as 15000
+₹99.50  → stored as 9950
+```
 
-This prevents floating-point rounding errors in calculations.
+This prevents floating-point rounding errors.
 
 ---
 
 ## 📡 Real-time Updates
 
-**Socket.IO** powers live updates:
+Socket.IO powers live updates:
 
 - Kitchen sees new orders instantly
 - Order status changes update all screens
 - Delivery assignments notify riders
-- Low stock alerts for managers
 
 ---
 
@@ -263,108 +229,78 @@ This prevents floating-point rounding errors in calculations.
 Restaurant-Management-Software/
 ├── apps/
 │   ├── server/
-│   │   ├── src/
-│   │   │   ├── routes/       # HTTP endpoints
-│   │   │   ├── services/     # Business logic
-│   │   │   ├── models/       # Drizzle schema & queries
-│   │   │   ├── socket/       # Socket.IO setup
-│   │   │   ├── middleware/   # Auth, validation
-│   │   │   ├── types/        # TypeScript types
-│   │   │   ├── schemas/      # Zod validation
-│   │   │   ├── utils/        # Utilities
-│   │   │   └── index.ts      # Entry point
-│   │   └── package.json
+│   │   └── src/
+│   │       ├── config/       # Environment validation
+│   │       ├── db/           # Database connection
+│   │       ├── models/       # Drizzle schemas
+│   │       ├── schemas/      # Zod validation
+│   │       ├── routes/       # HTTP endpoints
+│   │       ├── services/     # Business logic
+│   │       ├── middleware/   # Auth, error handling
+│   │       ├── utils/        # Logger, errors, permissions
+│   │       ├── constants/    # Roles, order status
+│   │       ├── types/        # TypeScript types
+│   │       ├── app.ts        # Express app
+│   │       └── server.ts     # Entry point
 │   │
-│   ├── client/
-│   │   ├── src/
-│   │   │   ├── app/          # Next.js App Router
-│   │   │   ├── components/   # React components
-│   │   │   ├── lib/          # Utilities
-│   │   │   ├── hooks/        # Custom hooks
-│   │   │   └── types/        # TypeScript types (copied from server)
-│   │   └── package.json
-│   │
-│   └── waiter-pwa/
-│       ├── src/
-│       │   ├── pages/        # PWA pages
-│       │   ├── components/   # React components
-│       │   ├── lib/          # Utilities
-│       │   └── types/        # TypeScript types (copied from server)
-│       └── package.json
+│   └── client/
+│       └── app/
+│           ├── (auth)/       # Login page
+│           ├── (admin)/      # Admin routes
+│           ├── (waiter)/     # Waiter routes
+│           ├── (kitchen)/    # Kitchen routes
+│           └── (delivery)/   # Delivery routes
 │
 ├── docs/
-│   ├── Architecture.md       # System architecture
-│   └── business-rules.md     # Business logic & workflows
+│   ├── Architecture.md       # System architecture & DB design
+│   ├── business-rules.md     # Business logic & workflows
+│   └── PROJECT-STRUCTURE.md  # Folder structure guide
 │
-├── package.json              # Root scripts
+├── package.json
 ├── .gitignore
-├── README.md                 # This file
-└── AGENTS.md                 # AI agent instructions
+├── README.md
+└── AGENTS.md
 ```
 
 ---
 
 ## 📚 Documentation
 
-- **[Architecture](./docs/Architecture.md)** - System design and technical decisions
+- **[Architecture](./docs/Architecture.md)** - System design and database schema
 - **[Business Rules](./docs/business-rules.md)** - Workflows, roles, and constraints
+- **[Project Structure](./docs/PROJECT-STRUCTURE.md)** - Folder structure guide
 - **[AGENTS.md](./AGENTS.md)** - Rules for AI assistants working on this project
 
 ---
 
 ## 🚢 Deployment
 
-### Backend (Railway/Render/Fly.io)
+### Backend (Railway / Render / Fly.io)
 ```bash
-# Build
-cd apps/server && npm run build
-
-# Start
+cd apps/server
+npm run build
 npm start
 ```
 
 ### Frontend (Vercel)
-```bash
-# Vercel auto-detects Next.js
-# Just connect your repo
-```
+Connect your repo — Vercel auto-detects Next.js.
 
 ### Environment Variables
-Set these in your hosting platform:
-- Database URL (Neon PostgreSQL)
-- JWT secret
-- Cloudinary credentials
-- CORS origins
+Set in your hosting platform:
+- `DATABASE_URL` (Neon PostgreSQL)
+- `JWT_SECRET`
+- `CLOUDINARY_*` credentials
+- `CORS_ORIGIN`
 
 ---
 
 ## 🧪 Testing
 
 ```bash
-# Run all tests
-npm run test
-
-# Run tests for specific app
-cd apps/server && npm test
-cd apps/client && npm test
+npm run test              # All tests
+cd apps/server && npm test   # Server only
+cd apps/client && npm test   # Client only
 ```
-
----
-
-## 🤝 Contributing
-
-1. Create a feature branch (`git checkout -b feature/amazing-feature`)
-2. Make your changes
-3. Run checks: `npm run lint && npm run test`
-4. Commit your changes (`git commit -m 'Add amazing feature'`)
-5. Push to the branch (`git push origin feature/amazing-feature`)
-6. Open a Pull Request
-
-**Code Standards:**
-- TypeScript strict mode
-- ESLint + Prettier
-- Test coverage for business logic
-- Server-side validation for all inputs
 
 ---
 
@@ -372,60 +308,23 @@ cd apps/client && npm test
 
 ### Port already in use
 ```bash
-# Find and kill the process
-lsof -ti:3001 | xargs kill -9  # Backend
-lsof -ti:3000 | xargs kill -9  # Frontend
+lsof -ti:3001 | xargs kill -9   # Kill backend
+lsof -ti:3000 | xargs kill -9   # Kill frontend
 ```
 
 ### Database connection error
 ```bash
-# Check PostgreSQL is running
-pg_isready
-
-# Or restart Docker container
 docker restart restaurant-db
 ```
 
-### npm install fails
+### Clean install
 ```bash
-# Clear cache and reinstall
-rm -rf node_modules package-lock.json
+npm run clean
 npm run install:all
 ```
-
-### Build fails
-```bash
-# Clean and rebuild
-npm run clean
-npm run build
-```
-
----
-
-## 📈 Roadmap
-
-- [ ] Phase 1: Core order flow (dine-in, delivery)
-- [ ] Phase 2: Payment integrations (Razorpay)
-- [ ] Phase 3: Advanced reporting and analytics
-- [ ] Phase 4: Multi-location support
-- [ ] Phase 5: Mobile apps (React Native)
-- [ ] Phase 6: QR code ordering
-- [ ] Phase 7: AI assistant for queries
 
 ---
 
 ## 📄 License
 
 [Your License Here]
-
----
-
-## 👨‍💻 Authors
-
-[Your Name/Team]
-
----
-
-## 🙏 Acknowledgments
-
-Built with modern web technologies and best practices for restaurant management.

@@ -38,13 +38,7 @@ Full-stack restaurant management with multi-role access (Admin, Manager, Waiter,
 - **Data Fetching**: React Query (TanStack Query)
 - **Real-time**: Socket.IO client
 - **State**: Zustand
-
-### Frontend PWA (`apps/waiter-pwa`)
-- **Build Tool**: Vite 5.x
-- **UI Library**: React 19+
-- **PWA**: vite-plugin-pwa
-- **Offline Support**: Service Worker
-- **Others**: Same as web app
+- **Roles served**: Admin, Manager, Waiter, Kitchen, Delivery (role-based routing)
 
 ---
 
