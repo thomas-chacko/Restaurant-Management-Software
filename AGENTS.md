@@ -30,10 +30,15 @@ Restaurant-Management-Software/
 
 ## Folder rules
 
+- `apps/server/src/db`: Database connection and configuration
+- `apps/server/src/models`: Drizzle schemas (table definitions). Keep them thin - just define structure.
 - `apps/server/src/routes`: HTTP endpoints only. Keep them thin.
 - `apps/server/src/services`: business logic (billing, discounts, rider assignment, stock).
-- `apps/server/src/models`: Drizzle schema and queries. Only the server touches the database.
-- `apps/server/src/socket`: Socket.IO setup and room rules.
+- `apps/server/src/schemas`: Zod validation schemas for API request/response validation
+- `apps/server/src/middleware`: Express middleware (auth, error handling, validation)
+- `apps/server/src/utils`: Utility functions (logger, errors, permissions)
+- `apps/server/src/constants`: Constants and enums
+- `apps/server/src/config`: Configuration (environment variables)
 - Shared code: Copy types and utilities between apps as needed. Keep them in sync manually or use a script.
 
 ## Commands

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -103,11 +103,26 @@ const mockTables: Table[] = [
 export default function TablesPage() {
   const [tables, setTables] = useState<Table[]>(mockTables);
   const [filterStatus, setFilterStatus] = useState<string>("all");
+  const [currentTime, setCurrentTime] = useState<number>(0);
+
+  // Initialize and update current time on client side only
+  useEffect(() => {
+    // Set initial time
+    setCurrentTime(Date.now());
+    
+    // Update every minute
+    const timer = setInterval(() => {
+      setCurrentTime(Date.now());
+    }, 60000);
+
+    return () => clearInterval(timer);
+  }, []);
 
   const formatCurrency = (paise: number) => `₹${(paise / 100).toFixed(2)}`;
   
   const getTimeSince = (date: Date) => {
-    const minutes = Math.floor((Date.now() - date.getTime()) / 60000);
+    if (currentTime === 0) return "0m"; // During SSR
+    const minutes = Math.floor((currentTime - date.getTime()) / 60000);
     if (minutes < 60) return `${minutes}m`;
     const hours = Math.floor(minutes / 60);
     return `${hours}h ${minutes % 60}m`;
