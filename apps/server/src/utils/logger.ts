@@ -1,27 +1,28 @@
 import { env } from '../config';
 
 type LogLevel = 'info' | 'warn' | 'error' | 'debug';
+type LogMeta = Record<string, unknown>;
 
 class Logger {
-  private formatMessage(level: LogLevel, message: string, meta?: any): string {
+  private formatMessage(level: LogLevel, message: string, meta?: LogMeta): string {
     const timestamp = new Date().toISOString();
     const metaStr = meta ? ` ${JSON.stringify(meta)}` : '';
     return `[${timestamp}] [${level.toUpperCase()}] ${message}${metaStr}`;
   }
 
-  info(message: string, meta?: any): void {
+  info(message: string, meta?: LogMeta): void {
     console.log(this.formatMessage('info', message, meta));
   }
 
-  warn(message: string, meta?: any): void {
+  warn(message: string, meta?: LogMeta): void {
     console.warn(this.formatMessage('warn', message, meta));
   }
 
-  error(message: string, meta?: any): void {
+  error(message: string, meta?: LogMeta): void {
     console.error(this.formatMessage('error', message, meta));
   }
 
-  debug(message: string, meta?: any): void {
+  debug(message: string, meta?: LogMeta): void {
     if (env.NODE_ENV === 'development') {
       console.debug(this.formatMessage('debug', message, meta));
     }
