@@ -15,7 +15,7 @@ const options: swaggerJsdoc.Options = {
         description: 'Local Development',
       },
       {
-        url: 'https://your-render-app.onrender.com',
+        url: 'https://restaurant-management-software-nng0.onrender.com',
         description: 'Production',
       },
     ],
