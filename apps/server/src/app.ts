@@ -1,8 +1,10 @@
 import express from 'express';
 import cors from 'cors';
-import { env } from './config';
+import swaggerUi from 'swagger-ui-express';
+import { env, swaggerSpec } from './config';
 import { errorHandler, notFoundHandler } from './middleware';
 import { logger } from './utils';
+import healthRouter from './routes/health.routes';
 
 const app = express();
 
@@ -20,28 +22,27 @@ app.use((req, _res, next) => {
   next();
 });
 
-// Health check
-app.get('/health', (_req, res) => {
-  res.json({
-    status: 'ok',
-    timestamp: new Date().toISOString(),
-    environment: env.NODE_ENV,
-  });
-});
+// Swagger UI (development only)
+if (env.NODE_ENV === 'development') {
+  app.use('/api/docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec, {
+    customSiteTitle: 'Restaurant API Docs',
+    swaggerOptions: {
+      persistAuthorization: true, // remembers your JWT token between page refreshes
+    },
+  }));
+  logger.info('📚 Swagger docs available at http://localhost:3001/api/docs');
+}
 
-// API root
+// Routes
+app.use('/api/health', healthRouter);
+
 app.get('/api', (_req, res) => {
   res.json({
     message: 'Restaurant Management API',
     version: '1.0.0',
-    documentation: '/api/docs',
+    docs: env.NODE_ENV === 'development' ? 'http://localhost:3001/api/docs' : null,
   });
 });
-
-// Routes will be added here
-// app.use('/api/auth', authRoutes);
-// app.use('/api/users', userRoutes);
-// app.use('/api/orders', orderRoutes);
 
 // Error handlers (must be last)
 app.use(notFoundHandler);
