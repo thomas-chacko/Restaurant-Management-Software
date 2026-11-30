@@ -17,7 +17,11 @@
     "test": "npm run test:server && npm run test:client",
     "test:server": "cd apps/server && npm run test",
     "test:client": "cd apps/client && npm run test",
-    "clean": "rm -rf apps/server/node_modules apps/server/dist apps/client/.next apps/client/node_modules"
+    "clean": "rm -rf apps/server/node_modules apps/server/dist apps/client/.next apps/client/node_modules",
+    "docker:up": "docker compose up -d",
+    "docker:down": "docker compose down",
+    "docker:reset": "docker compose down -v",
+    "docker:logs": "docker compose logs -f"
   },
   "keywords": [
     "restaurant",

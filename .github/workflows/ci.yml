@@ -2,98 +2,109 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, dev]
   pull_request:
     branches: [main]
 
 jobs:
-  build:
-    name: Build all apps
-    runs-on: ubuntu-latest
-
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: "20.x"
-
-      - name: Install dependencies
-        run: npm run install:all
-
-      - name: Lint code
-        run: npm run lint
-        continue-on-error: true
-
-      - name: Build all apps
-        run: npm run build
-
   typecheck:
-    name: TypeScript type check
+    name: TypeScript
     runs-on: ubuntu-latest
-    needs: build
-
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+      - uses: actions/setup-node@v4
         with:
           node-version: "20.x"
+          cache: "npm"
+          cache-dependency-path: |
+            apps/server/package-lock.json
+            apps/client/package-lock.json
 
       - name: Install dependencies
         run: npm run install:all
 
-      - name: Type check
-        run: |
-          cd apps/server && npm run typecheck || echo "Server typecheck failed"
-          cd ../client && npm run typecheck || echo "Client typecheck failed"
-        continue-on-error: true
+      - name: Typecheck server
+        run: cd apps/server && npm run typecheck
+
+      - name: Typecheck client
+        run: cd apps/client && npm run typecheck
+
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20.x"
+          cache: "npm"
+          cache-dependency-path: |
+            apps/server/package-lock.json
+            apps/client/package-lock.json
+
+      - name: Install dependencies
+        run: npm run install:all
+
+      - name: Lint server
+        run: cd apps/server && npm run lint
+
+      - name: Lint client
+        run: cd apps/client && npm run lint
 
   test:
-    name: Run tests
+    name: Tests
     runs-on: ubuntu-latest
-    needs: build
-
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+      - uses: actions/setup-node@v4
         with:
           node-version: "20.x"
+          cache: "npm"
+          cache-dependency-path: |
+            apps/server/package-lock.json
+            apps/client/package-lock.json
 
       - name: Install dependencies
         run: npm run install:all
 
       - name: Run tests
         run: npm run test
-        continue-on-error: true
 
-  security:
-    name: Security audit
+  build:
+    name: Build
     runs-on: ubuntu-latest
-
+    needs: [typecheck, lint, test]
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+      - uses: actions/setup-node@v4
         with:
           node-version: "20.x"
+          cache: "npm"
+          cache-dependency-path: |
+            apps/server/package-lock.json
+            apps/client/package-lock.json
 
       - name: Install dependencies
         run: npm run install:all
 
-      - name: Audit server dependencies
-        run: cd apps/server && npm audit --audit-level=moderate
-        continue-on-error: true
+      - name: Build server
+        run: cd apps/server && npm run build
 
-      - name: Audit client dependencies
-        run: cd apps/client && npm audit --audit-level=moderate
-        continue-on-error: true
+      - name: Build client
+        run: cd apps/client && npm run build
+
+  docker:
+    name: Docker Build
+    runs-on: ubuntu-latest
+    needs: [build]
+    # Only build Docker image on main branch
+    if: github.ref == 'refs/heads/main'
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build Docker image
+        run: docker build -t restaurant-server ./apps/server

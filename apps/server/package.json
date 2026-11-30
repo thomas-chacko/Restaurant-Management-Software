@@ -12,8 +12,7 @@
     "test": "echo \"Error: no test specified\" && exit 1",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
-    "db:studio": "drizzle-kit studio",
-    "db:push": "drizzle-kit push"
+    "db:studio": "drizzle-kit studio"
   },
   "keywords": ["restaurant", "api", "backend"],
   "author": "",
