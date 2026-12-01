@@ -10,7 +10,6 @@ env:
   NODE_VERSION: "20.x"
   DATABASE_URL: postgresql://postgres:postgres@localhost:5432/restaurant_db
   JWT_SECRET: ci-secret-key-32-characters-minimum-xx
-  NODE_ENV: development
 
 jobs:
   # Detect which apps have changed
@@ -37,6 +36,8 @@ jobs:
     needs: changes
     if: needs.changes.outputs.server == 'true'
     runs-on: ubuntu-latest
+    env:
+      NODE_ENV: development
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -52,6 +53,8 @@ jobs:
     needs: changes
     if: needs.changes.outputs.server == 'true'
     runs-on: ubuntu-latest
+    env:
+      NODE_ENV: development
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -123,4 +126,7 @@ jobs:
           cache: npm
           cache-dependency-path: apps/client/package-lock.json
       - run: cd apps/client && npm ci
-      - run: cd apps/client && npm run build
+      - name: Build client
+        env:
+          NODE_ENV: production
+        run: cd apps/client && npm run build
