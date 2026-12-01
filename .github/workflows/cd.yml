@@ -2,7 +2,7 @@ name: CD
 
 on:
   push:
-    branches: [main]
+    branches: [main]    # Only runs when code lands on main (after PR merge)
 
 jobs:
   deploy:
@@ -11,4 +11,4 @@ jobs:
     steps:
       - name: Trigger Render deploy
         run: |
-          curl -X POST "${{ secrets.RENDER_DEPLOY_HOOK_URL }}"
+          curl -f -X POST "${{ secrets.RENDER_DEPLOY_HOOK_URL }}"
