@@ -1,13 +1,10 @@
 name: CI
 
+# Runs ONLY on Pull Requests targeting main
+# This is the quality gate — code must pass before merging
 on:
-  push:
-    branches: [development]    # Runs when you push to development
-    paths-ignore:
-      - '**.md'
-      - 'docs/**'
   pull_request:
-    branches: [main]           # Runs when you open PR to main
+    branches: [main]
 
 jobs:
   typecheck:
@@ -67,7 +64,7 @@ jobs:
   build:
     name: Build
     runs-on: ubuntu-latest
-    needs: [typecheck, lint]   # Only runs if typecheck AND lint pass
+    needs: [typecheck, lint]
     steps:
       - uses: actions/checkout@v4
 
