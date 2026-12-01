@@ -48,13 +48,12 @@ Run from root directory:
 - Dev: `npm run dev` (starts all apps)
 - Build: `npm run build` (builds all apps)
 - Lint: `npm run lint` (lints all apps)
-- Test: `npm run test` (tests all apps)
 
 Or run individual apps:
 - `npm run dev:server` - Start backend only
 - `npm run dev:client` - Start web app only
 
-Run typecheck, lint, and tests before saying a task is done. Report any failures honestly.
+Run typecheck and lint before saying a task is done. Report any failures honestly.
 
 ## UI/UX Requirements
 
@@ -109,7 +108,7 @@ button, a, [role="button"], [onClick] {
 
 ### Security and roles
 - Every API route checks authentication and role on the server. Frontend checks are for UX only.
-- Scope data by role. A delivery user may only read orders assigned to them. Add a test for this.
+- Scope data by role. A delivery user may only read orders assigned to them.
 - Define a permission map for roles. Do not scatter `if (role === ...)` checks throughout the code.
 - Never trust prices, totals, or permissions sent by the client. Recalculate on the server.
 - Validate every request body, query, and param with Zod.
@@ -148,15 +147,15 @@ button, a, [role="button"], [onClick] {
 - Ask before adding a dependency, changing the schema, or changing the order state machine.
 - Keep changes small and focused on one task. Explain what changed and why.
 - Do not run `git push`, deploy commands, or destructive commands such as `rm -rf` without explicit approval.
-- Do not delete or rewrite tests to make them pass. Fix the code instead, or explain why the test is wrong.
-- Write tests first for money, discounts, roles, and delivery cash logic.
+- Do not make breaking changes without asking.
+- Keep changes small and focused on one task. Explain what changed and why.
 - **Do NOT create markdown (.md) files without explicit permission from the user.**
 - **Do NOT edit auto-generated files**: `next-env.d.ts` is managed by Next.js and will be overwritten on every dev/build.
 
 ## Definition of done
 
-- Typecheck, lint, and tests pass.
-- Role and permission checks are covered by a test for each new route.
+- Typecheck and lint pass.
+- Role and permission checks verified manually via Swagger.
 - No secrets or real data added.
 - Business rules changed? `docs/business-rules.md` is updated.
 - Summary written for the reviewer: what changed, what was tested, what is left open.

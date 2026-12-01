@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import React from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -12,7 +12,6 @@ import {
   Users,
   FileText,
   LogOut,
-  X,
   ChefHat,
   Package,
   Grid3x3,
@@ -32,8 +31,8 @@ interface SidebarProps {
 interface MenuItem {
   href: string;
   label: string;
-  icon: any;
-  roles: ("admin" | "manager" | "kitchen" | "delivery")[]; // Which roles can see this menu
+  icon: React.ElementType;
+  roles: ("admin" | "manager" | "kitchen" | "delivery")[];
 }
 
 // Single unified menu - filter by role when rendering

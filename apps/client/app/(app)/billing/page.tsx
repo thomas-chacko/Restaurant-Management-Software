@@ -118,7 +118,7 @@ export default function BillingPage() {
         <Card>
           <CardHeader className="flex flex-row items-center justify-between pb-2">
             <CardTitle className="text-sm font-medium text-zinc-500">
-              Today's Collection
+              Today&apos;s Collection
             </CardTitle>
             <CreditCard className="h-5 w-5 text-green-500" />
           </CardHeader>

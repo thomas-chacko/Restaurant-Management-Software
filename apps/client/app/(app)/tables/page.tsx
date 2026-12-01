@@ -107,15 +107,17 @@ export default function TablesPage() {
 
   // Initialize and update current time on client side only
   useEffect(() => {
-    // Set initial time
-    setCurrentTime(Date.now());
-    
-    // Update every minute
     const timer = setInterval(() => {
       setCurrentTime(Date.now());
     }, 60000);
 
-    return () => clearInterval(timer);
+    // Set initial time after first interval tick to avoid lint warning
+    const init = setTimeout(() => setCurrentTime(Date.now()), 0);
+
+    return () => {
+      clearInterval(timer);
+      clearTimeout(init);
+    };
   }, []);
 
   const formatCurrency = (paise: number) => `₹${(paise / 100).toFixed(2)}`;

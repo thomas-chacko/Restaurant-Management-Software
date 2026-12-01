@@ -120,7 +120,7 @@ function OrderCard({ order }: { order: Order }) {
             </div>
             <div>
               <div className="flex flex-wrap items-center gap-2">
-                <Badge variant={statusColors[order.status] as any}>
+                <Badge variant={statusColors[order.status] as "secondary" | "destructive" | "default" | "outline" | "warning" | "success" | "info"}>
                   {order.status}
                 </Badge>
                 <Badge variant="outline" className="text-xs">

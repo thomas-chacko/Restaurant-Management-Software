@@ -7,6 +7,8 @@ const client = postgres(env.DATABASE_URL, {
   max: 10,
   idle_timeout: 20,
   connect_timeout: 10,
+  // Neon requires SSL in production, local Docker does not
+  ssl: env.NODE_ENV === 'production' ? { rejectUnauthorized: true } : false,
 });
 
 export const db = drizzle(client, {

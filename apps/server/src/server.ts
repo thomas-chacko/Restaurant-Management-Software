@@ -1,30 +1,36 @@
 import app from './app';
 import { env } from './config';
 import { logger } from './utils';
+import { bootstrapAdmin } from './db';
 
 const PORT = parseInt(env.PORT);
 
-const server = app.listen(PORT, () => {
-  logger.info(`🚀 Server running on http://localhost:${PORT}`);
-  logger.info(`📝 Environment: ${env.NODE_ENV}`);
-  logger.info(`💾 Database: Connected`);
-});
+async function start(): Promise<void> {
+  // Create first admin user if none exists
+  await bootstrapAdmin();
 
-// Graceful shutdown
-process.on('SIGTERM', () => {
-  logger.info('SIGTERM received, closing server...');
-  server.close(() => {
-    logger.info('Server closed');
-    process.exit(0);
+  const server = app.listen(PORT, () => {
+    logger.info(`🚀 Server running on http://localhost:${PORT}`);
+    logger.info(`📝 Environment: ${env.NODE_ENV}`);
+    logger.info(`💾 Database: Connected`);
   });
-});
 
-process.on('SIGINT', () => {
-  logger.info('SIGINT received, closing server...');
-  server.close(() => {
-    logger.info('Server closed');
-    process.exit(0);
+  // Graceful shutdown
+  process.on('SIGTERM', () => {
+    logger.info('SIGTERM received, closing server...');
+    server.close(() => {
+      logger.info('Server closed');
+      process.exit(0);
+    });
   });
-});
 
-export default server;
+  process.on('SIGINT', () => {
+    logger.info('SIGINT received, closing server...');
+    server.close(() => {
+      logger.info('Server closed');
+      process.exit(0);
+    });
+  });
+}
+
+start();
