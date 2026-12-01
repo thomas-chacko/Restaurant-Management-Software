@@ -10,129 +10,123 @@ env:
   NODE_VERSION: "20.x"
   DATABASE_URL: postgresql://postgres:postgres@localhost:5432/restaurant_db
   JWT_SECRET: ci-secret-key-32-characters-minimum-xx
-  NODE_ENV: development
 
 jobs:
-  install:
-    name: Install
+  # Detect which apps have changed
+  changes:
+    name: Detect Changes
     runs-on: ubuntu-latest
+    outputs:
+      server: ${{ steps.filter.outputs.server }}
+      client: ${{ steps.filter.outputs.client }}
     steps:
       - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            server:
+              - 'apps/server/**'
+            client:
+              - 'apps/client/**'
 
+  # ─── Server Jobs ────────────────────────────────────────────────────────────
+  server-typecheck:
+    name: Server TypeScript
+    needs: changes
+    if: needs.changes.outputs.server == 'true'
+    runs-on: ubuntu-latest
+    env:
+      NODE_ENV: development
+    steps:
+      - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: apps/server/package-lock.json
+      - run: cd apps/server && npm ci
+      - run: cd apps/server && npm run typecheck
 
-      # Cache server node_modules
-      - name: Cache server dependencies
-        uses: actions/cache@v4
-        id: cache-server
-        with:
-          path: apps/server/node_modules
-          key: server-${{ hashFiles('apps/server/package-lock.json') }}
-
-      # Cache client node_modules
-      - name: Cache client dependencies
-        uses: actions/cache@v4
-        id: cache-client
-        with:
-          path: apps/client/node_modules
-          key: client-${{ hashFiles('apps/client/package-lock.json') }}
-
-      # Only install if cache missed
-      - name: Install server dependencies
-        if: steps.cache-server.outputs.cache-hit != 'true'
-        run: cd apps/server && npm ci
-
-      - name: Install client dependencies
-        if: steps.cache-client.outputs.cache-hit != 'true'
-        run: cd apps/client && npm ci
-
-  typecheck:
-    name: TypeScript
+  server-lint:
+    name: Server Lint
+    needs: changes
+    if: needs.changes.outputs.server == 'true'
     runs-on: ubuntu-latest
-    needs: install
+    env:
+      NODE_ENV: development
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: apps/server/package-lock.json
+      - run: cd apps/server && npm ci
+      - run: cd apps/server && npm run lint
 
-      - name: Restore server cache
-        uses: actions/cache@v4
-        with:
-          path: apps/server/node_modules
-          key: server-${{ hashFiles('apps/server/package-lock.json') }}
-
-      - name: Restore client cache
-        uses: actions/cache@v4
-        with:
-          path: apps/client/node_modules
-          key: client-${{ hashFiles('apps/client/package-lock.json') }}
-
-      - name: Typecheck server
-        run: cd apps/server && npm run typecheck
-
-      - name: Typecheck client
-        run: cd apps/client && npm run typecheck
-
-  lint:
-    name: Lint
+  server-build:
+    name: Server Build
+    needs: [server-typecheck, server-lint]
+    if: needs.changes.outputs.server == 'true'
     runs-on: ubuntu-latest
-    needs: install
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-
-      - name: Restore server cache
-        uses: actions/cache@v4
-        with:
-          path: apps/server/node_modules
-          key: server-${{ hashFiles('apps/server/package-lock.json') }}
-
-      - name: Restore client cache
-        uses: actions/cache@v4
-        with:
-          path: apps/client/node_modules
-          key: client-${{ hashFiles('apps/client/package-lock.json') }}
-
-      - name: Lint server
-        run: cd apps/server && npm run lint
-
-      - name: Lint client
-        run: cd apps/client && npm run lint
-
-  build:
-    name: Build
-    runs-on: ubuntu-latest
-    needs: [typecheck, lint]
     env:
       NODE_ENV: production
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: apps/server/package-lock.json
+      - run: cd apps/server && npm ci
+      - run: cd apps/server && npm run build
 
-      - name: Restore server cache
-        uses: actions/cache@v4
+  # ─── Client Jobs ────────────────────────────────────────────────────────────
+  client-typecheck:
+    name: Client TypeScript
+    needs: changes
+    if: needs.changes.outputs.client == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
-          path: apps/server/node_modules
-          key: server-${{ hashFiles('apps/server/package-lock.json') }}
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: apps/client/package-lock.json
+      - run: cd apps/client && npm ci
+      - run: cd apps/client && npm run typecheck
 
-      - name: Restore client cache
-        uses: actions/cache@v4
+  client-lint:
+    name: Client Lint
+    needs: changes
+    if: needs.changes.outputs.client == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
-          path: apps/client/node_modules
-          key: client-${{ hashFiles('apps/client/package-lock.json') }}
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: apps/client/package-lock.json
+      - run: cd apps/client && npm ci
+      - run: cd apps/client && npm run lint
 
-      - name: Build server
-        run: cd apps/server && npm run build
-
+  client-build:
+    name: Client Build
+    needs: [client-typecheck, client-lint]
+    if: needs.changes.outputs.client == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: apps/client/package-lock.json
+      - run: cd apps/client && npm ci
       - name: Build client
+        env:
+          NODE_ENV: production
         run: cd apps/client && npm run build
