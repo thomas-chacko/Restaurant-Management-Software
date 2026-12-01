@@ -1,8 +1,10 @@
 name: CD
 
+# Runs ONLY when code lands on main (after PR is merged)
+# CI must have passed on the PR before this runs
 on:
   push:
-    branches: [main]    # Only runs when code lands on main (after PR merge)
+    branches: [main]
 
 jobs:
   deploy:
