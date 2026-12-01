@@ -41,7 +41,7 @@ export class ConflictError extends AppError {
 }
 
 export class ValidationError extends AppError {
-  constructor(message = 'Validation failed', public errors?: any) {
+  constructor(message = 'Validation failed', public errors?: unknown) {
     super(422, message);
   }
 }
