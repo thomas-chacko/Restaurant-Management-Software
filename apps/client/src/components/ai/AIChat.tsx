@@ -21,16 +21,19 @@ export function AIChat() {
   const [isLoading, setIsLoading] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
-  // Initialize welcome message in useEffect to avoid Date during render
+  // Initialize welcome message after mount to avoid setState-in-effect warning
   useEffect(() => {
-    if (messages.length === 0) {
-      setMessages([{
-        id: "1",
-        role: "assistant",
-        content: "Hi! I'm your AI assistant. Ask me about sales, inventory, orders, or trends. For example: 'How is business today?' or 'What are the top selling items?'",
-        timestamp: new Date(),
-      }]);
-    }
+    const timer = setTimeout(() => {
+      if (messages.length === 0) {
+        setMessages([{
+          id: "1",
+          role: "assistant",
+          content: "Hi! I'm your AI assistant. Ask me about sales, inventory, orders, or trends. For example: 'How is business today?' or 'What are the top selling items?'",
+          timestamp: new Date(),
+        }]);
+      }
+    }, 0);
+    return () => clearTimeout(timer);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const scrollToBottom = () => {

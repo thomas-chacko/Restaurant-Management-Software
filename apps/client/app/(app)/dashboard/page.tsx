@@ -11,7 +11,8 @@ export default function ManagerDashboard() {
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
-    setMounted(true);
+    const timer = setTimeout(() => setMounted(true), 0);
+    return () => clearTimeout(timer);
   }, []);
   // Calculate stats from mock data
   const activeOrders = mockOrders.filter(
@@ -120,7 +121,7 @@ export default function ManagerDashboard() {
                           ? order.tableName
                           : order.customerName}
                       </p>
-                      <Badge variant={getStatusColor(order.status) as any}>
+                      <Badge variant={getStatusColor(order.status) as "secondary" | "destructive" | "default" | "outline"}>
                         {order.status}
                       </Badge>
                     </div>

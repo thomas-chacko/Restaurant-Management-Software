@@ -6,11 +6,18 @@ import { errorHandler, notFoundHandler } from './middleware';
 import { helmetMiddleware, globalRateLimit } from './middleware/security.middleware';
 import { logger } from './utils';
 import healthRouter from './routes/health.routes';
+import authRouter from './routes/auth.routes';
 
 const app = express();
 
 // 1. Helmet - secure HTTP headers
-app.use(helmetMiddleware);
+// Skip CSP for Swagger UI route in development (Swagger needs inline scripts)
+app.use((req, res, next) => {
+  if (env.NODE_ENV === 'development' && req.path.startsWith('/api/docs')) {
+    return next();
+  }
+  return helmetMiddleware(req, res, next);
+});
 
 // 2. Global rate limit - 100 requests per 15 min per IP
 app.use(globalRateLimit);
@@ -33,10 +40,19 @@ app.use((req, _res, next) => {
 
 // Swagger UI (development only)
 if (env.NODE_ENV === 'development') {
-  app.use('/api/docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec, {
+  // Serve raw swagger JSON (UI fetches this)
+  app.get('/api/docs.json', (_req, res) => {
+    res.setHeader('Content-Type', 'application/json');
+    res.send(swaggerSpec);
+  });
+
+  app.use('/api/docs', swaggerUi.serve);
+  app.get('/api/docs', swaggerUi.setup(swaggerSpec, {
     customSiteTitle: 'Restaurant API Docs',
     swaggerOptions: {
       persistAuthorization: true,
+      displayRequestDuration: true,
+      url: `http://localhost:${env.PORT}/api/docs.json`,
     },
   }));
   logger.info(`📚 Swagger docs: http://localhost:${env.PORT}/api/docs`);
@@ -44,6 +60,7 @@ if (env.NODE_ENV === 'development') {
 
 // Routes
 app.use('/api/health', healthRouter);
+app.use('/api/auth', authRouter);
 
 app.get('/api', (_req, res) => {
   res.json({

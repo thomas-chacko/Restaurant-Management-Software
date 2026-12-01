@@ -149,7 +149,6 @@ npm run build:client
 
 # Quality
 npm run lint              # Lint all apps
-npm run test              # Test all apps
 
 # Clean
 npm run clean             # Remove build artifacts
@@ -291,16 +290,6 @@ Set in your hosting platform:
 - `JWT_SECRET`
 - `CLOUDINARY_*` credentials
 - `CORS_ORIGIN`
-
----
-
-## 🧪 Testing
-
-```bash
-npm run test              # All tests
-cd apps/server && npm test   # Server only
-cd apps/client && npm test   # Client only
-```
 
 ---
 

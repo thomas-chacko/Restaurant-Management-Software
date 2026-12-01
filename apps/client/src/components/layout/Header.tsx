@@ -1,7 +1,6 @@
 "use client";
 
 import { Bell, Menu } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
 
 interface HeaderProps {
   title: string;

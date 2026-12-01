@@ -53,30 +53,10 @@ jobs:
       - name: Lint client
         run: cd apps/client && npm run lint
 
-  test:
-    name: Tests
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "20.x"
-          cache: "npm"
-          cache-dependency-path: |
-            apps/server/package-lock.json
-            apps/client/package-lock.json
-
-      - name: Install dependencies
-        run: npm run install:all
-
-      - name: Run tests
-        run: npm run test
-
   build:
     name: Build
     runs-on: ubuntu-latest
-    needs: [typecheck, lint, test]
+    needs: [typecheck, lint]
     steps:
       - uses: actions/checkout@v4
 

@@ -14,10 +14,6 @@ const options: swaggerJsdoc.Options = {
         url: `http://localhost:${env.PORT}`,
         description: 'Local Development',
       },
-      {
-        url: 'https://restaurant-management-software-nng0.onrender.com',
-        description: 'Production',
-      },
     ],
     components: {
       securitySchemes: {

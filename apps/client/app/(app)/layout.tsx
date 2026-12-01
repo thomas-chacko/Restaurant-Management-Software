@@ -72,7 +72,7 @@ export default function AppLayout({
   return (
     <div className="flex h-screen overflow-hidden bg-zinc-50">
       <Sidebar 
-        role={userRole as any}
+        role={userRole as "admin" | "manager" | "kitchen" | "delivery"}
         isOpen={sidebarOpen}
         onClose={() => setSidebarOpen(false)}
       />
