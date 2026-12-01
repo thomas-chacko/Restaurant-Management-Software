@@ -2,6 +2,7 @@
   "name": "client",
   "version": "0.1.0",
   "private": true,
+  "description": "Restaurant Management System - Web client for admin, manager, kitchen and delivery roles",
   "scripts": {
     "dev": "next dev",
     "build": "next build",
