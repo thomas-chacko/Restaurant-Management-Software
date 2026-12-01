@@ -1,10 +1,8 @@
 import { z } from 'zod';
 import dotenv from 'dotenv';
 
-// Load .env file
 dotenv.config();
 
-// Environment schema with validation
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
   PORT: z.string().default('3001'),
@@ -17,18 +15,33 @@ const envSchema = z.object({
   CLOUDINARY_API_SECRET: z.string().optional(),
   ADMIN_EMAIL: z.string().email('Invalid ADMIN_EMAIL').optional(),
   ADMIN_PASSWORD: z.string().min(8, 'ADMIN_PASSWORD must be at least 8 characters').optional(),
+  SWAGGER_SECRET: z.string().optional(),
 });
 
-// Validate environment variables
-const result = envSchema.safeParse(process.env);
+export type Env = z.infer<typeof envSchema>;
 
-if (!result.success) {
-  console.error('❌ Invalid environment variables:');
-  console.error(JSON.stringify(result.error.format(), null, 2));
-  process.exit(1);
+// Lazy singleton — validated once on first access, not at import time
+// This prevents CI/typecheck from crashing when env vars are not set
+let _env: Env | null = null;
+
+export function getEnv(): Env {
+  if (_env) return _env;
+
+  const result = envSchema.safeParse(process.env);
+
+  if (!result.success) {
+    console.error('❌ Invalid environment variables:');
+    console.error(JSON.stringify(result.error.format(), null, 2));
+    process.exit(1);
+  }
+
+  _env = result.data;
+  return _env;
 }
 
-export const env = result.data;
-
-// Type-safe environment access
-export type Env = z.infer<typeof envSchema>;
+// Convenience export — same as before, but now lazy
+export const env = new Proxy({} as Env, {
+  get(_target, prop) {
+    return getEnv()[prop as keyof Env];
+  },
+});
