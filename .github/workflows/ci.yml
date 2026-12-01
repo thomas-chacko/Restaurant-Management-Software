@@ -1,8 +1,10 @@
 name: CI
 
-# Runs ONLY on Pull Requests targeting main
-# This is the quality gate — code must pass before merging
+# Runs on every push to development (your quality check)
+# Runs on PR to main (the merge gate)
 on:
+  push:
+    branches: [development]
   pull_request:
     branches: [main]
 
