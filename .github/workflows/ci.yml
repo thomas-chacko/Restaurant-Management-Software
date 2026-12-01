@@ -3,6 +3,9 @@ name: CI
 on:
   push:
     branches: [dev]          # Runs when you push to dev
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
   pull_request:
     branches: [main]         # Runs when you open PR to main
 
