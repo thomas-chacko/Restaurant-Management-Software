@@ -7,6 +7,7 @@ import { apiFetch } from "@/lib/apiClient";
 import { Button } from "@/components/ui/button";
 import { Modal, ConfirmModal } from "@/components/ui/Modal";
 import { formatDateOnly } from "@/lib/utils";
+import { toast } from "@/components/ui/Toast";
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -227,6 +228,7 @@ export default function UsersPage() {
       });
       setCreateOpen(false);
       setCreateForm({ name: "", email: "", phone: "", role: "waiter", password: "" });
+      toast.success("Staff member created successfully.");
       await fetchUsers(page);
     } catch (err) {
       setCreateError(err instanceof Error ? err.message : "Failed to create user.");
@@ -254,6 +256,7 @@ export default function UsersPage() {
         body: JSON.stringify(editForm),
       });
       setEditUser(null);
+      toast.success("Staff member updated successfully.");
       await fetchUsers(page);
     } catch (err) {
       setEditError(err instanceof Error ? err.message : "Failed to update user.");
@@ -268,8 +271,12 @@ export default function UsersPage() {
     try {
       const action = toggleUser.isActive ? "deactivate" : "activate";
       await apiFetch(`/api/users/${toggleUser.id}/${action}`, { method: "PATCH", accessToken });
+      toast.success(`${toggleUser.name} has been ${toggleUser.isActive ? "deactivated" : "activated"}.`);
       setToggleUser(null);
       await fetchUsers(page);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Action failed.");
+      setToggleUser(null);
     } finally {
       setToggleLoading(false);
     }
@@ -306,6 +313,8 @@ export default function UsersPage() {
         body: JSON.stringify({ newPassword }),
       });
       setResetUser(null);
+      setNewPassword("");
+      toast.success(`Password reset successfully for ${resetUser.name}.`);
     } catch (err) {
       setResetError(err instanceof Error ? err.message : "Failed to reset password.");
     } finally {

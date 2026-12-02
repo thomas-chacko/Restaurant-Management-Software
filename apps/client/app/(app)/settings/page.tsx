@@ -6,6 +6,7 @@ import { User, Lock } from "lucide-react";
 import { useAuthStore } from "@/store/authStore";
 import { apiFetch } from "@/lib/apiClient";
 import { Button } from "@/components/ui/button";
+import { toast } from "@/components/ui/Toast";
 
 interface MeResponse {
   success: boolean;
@@ -66,7 +67,6 @@ export default function SettingsPage() {
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [pwError, setPwError] = useState<string | null>(null);
-  const [pwSuccess, setPwSuccess] = useState(false);
   const [pwLoading, setPwLoading] = useState(false);
 
   const handleChangePassword = async (e: React.FormEvent) => {
@@ -91,13 +91,13 @@ export default function SettingsPage() {
         accessToken,
         body: JSON.stringify({ oldPassword, newPassword }),
       });
-      setPwSuccess(true);
+      toast.success("Password changed successfully. Please log in again.");
       setTimeout(async () => {
         await logout();
         router.push("/login");
       }, 1500);
     } catch (err: unknown) {
-      setPwError(err instanceof Error ? err.message : "Failed to change password.");
+      toast.error(err instanceof Error ? err.message : "Failed to change password.");
     } finally {
       setPwLoading(false);
     }
@@ -162,7 +162,7 @@ export default function SettingsPage() {
                         type="password"
                         value={oldPassword}
                         onChange={(e) => setOldPassword(e.target.value)}
-                        disabled={pwLoading || pwSuccess}
+                        disabled={pwLoading}
                         placeholder="••••••••"
                         className="w-full rounded-lg border border-zinc-200 px-3 py-2 text-sm text-zinc-900 transition-colors focus:border-zinc-400 focus:outline-none disabled:opacity-50"
                       />
@@ -173,7 +173,7 @@ export default function SettingsPage() {
                         type="password"
                         value={newPassword}
                         onChange={(e) => setNewPassword(e.target.value)}
-                        disabled={pwLoading || pwSuccess}
+                        disabled={pwLoading}
                         placeholder="••••••••"
                         className="w-full rounded-lg border border-zinc-200 px-3 py-2 text-sm text-zinc-900 transition-colors focus:border-zinc-400 focus:outline-none disabled:opacity-50"
                       />
@@ -184,7 +184,7 @@ export default function SettingsPage() {
                         type="password"
                         value={confirmPassword}
                         onChange={(e) => setConfirmPassword(e.target.value)}
-                        disabled={pwLoading || pwSuccess}
+                        disabled={pwLoading}
                         placeholder="••••••••"
                         className="w-full rounded-lg border border-zinc-200 px-3 py-2 text-sm text-zinc-900 transition-colors focus:border-zinc-400 focus:outline-none disabled:opacity-50"
                       />
@@ -194,14 +194,11 @@ export default function SettingsPage() {
                   {pwError && (
                     <p className="text-xs text-red-600">{pwError}</p>
                   )}
-                  {pwSuccess && (
-                    <p className="text-xs text-green-600">Password changed. Logging you out...</p>
-                  )}
 
                   <Button
                     type="submit"
                     size="sm"
-                    disabled={pwLoading || pwSuccess}
+                    disabled={pwLoading}
                   >
                     {pwLoading ? (
                       <span className="flex items-center gap-2">
