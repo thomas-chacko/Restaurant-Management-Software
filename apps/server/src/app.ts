@@ -1,5 +1,6 @@
 import express from 'express';
 import cors from 'cors';
+import cookieParser from 'cookie-parser';
 import swaggerUi from 'swagger-ui-express';
 import { env, swaggerSpec } from './config';
 import { errorHandler, notFoundHandler } from './middleware';
@@ -31,6 +32,7 @@ app.use(cors({
 // 4. Request size limit - reject bodies larger than 10kb
 app.use(express.json({ limit: '10kb' }));
 app.use(express.urlencoded({ extended: true, limit: '10kb' }));
+app.use(cookieParser());
 
 // Request logging
 app.use((req, _res, next) => {
