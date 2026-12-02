@@ -16,7 +16,19 @@ export const createUserSchema = z.object({
 export const updateUserSchema = z.object({
   name: z.string().min(2).max(100).optional(),
   phone: z.string().regex(/^\d{10}$/, 'Phone must be 10 digits').optional(),
-  isActive: z.boolean().optional(),
+  role: z.enum(['admin', 'manager', 'waiter', 'kitchen', 'delivery'], {
+    errorMap: () => ({ message: 'Invalid role' }),
+  }).optional(),
+}).refine(
+  (data) => data.name !== undefined || data.phone !== undefined || data.role !== undefined,
+  { message: 'At least one field (name, phone, role) must be provided' }
+);
+
+export const resetPasswordSchema = z.object({
+  newPassword: z.string()
+    .min(8, 'Password must be at least 8 characters')
+    .regex(/[A-Z]/, 'Password must contain at least one uppercase letter')
+    .regex(/[0-9]/, 'Password must contain at least one number'),
 });
 
 export const loginSchema = z.object({
