@@ -2,13 +2,20 @@ import { Router, Request, Response, NextFunction } from 'express';
 import { AuthService } from '../services/auth.service';
 import { authenticate, authRateLimit } from '../middleware';
 import { validate } from '../middleware/validate.middleware';
-import {
-  loginSchema,
-  createUserSchema,
-  changePasswordSchema,
-} from '../schemas';
+import { loginSchema, createUserSchema, changePasswordSchema } from '../schemas';
+import { UnauthorizedError } from '../utils/errors';
 
 const router = Router();
+
+// Cookie config for refresh token
+const REFRESH_COOKIE = 'refreshToken';
+const COOKIE_OPTIONS = {
+  httpOnly: true,                                    // JS cannot read it
+  secure: process.env.NODE_ENV === 'production',     // HTTPS only in production
+  sameSite: 'strict' as const,                       // CSRF protection
+  maxAge: 7 * 24 * 60 * 60 * 1000,                  // 7 days in ms
+  path: '/api/auth',                                 // Only sent to auth routes
+};
 
 /**
  * @swagger
@@ -53,7 +60,6 @@ const router = Router();
  *         description: Account created successfully
  *       409:
  *         description: Email already in use
- *       $ref: '#/components/responses/Unauthorized'
  */
 router.post(
   '/register',
@@ -62,7 +68,14 @@ router.post(
   async (req: Request, res: Response, next: NextFunction) => {
     try {
       const result = await AuthService.register(req.body);
-      res.status(201).json({ success: true, data: result });
+      res.cookie(REFRESH_COOKIE, result.tokens.refreshToken, COOKIE_OPTIONS);
+      res.status(201).json({
+        success: true,
+        data: {
+          user: result.user,
+          accessToken: result.tokens.accessToken,
+        },
+      });
     } catch (err) {
       next(err);
     }
@@ -86,13 +99,13 @@ router.post(
  *             properties:
  *               email:
  *                 type: string
- *                 example: john@restaurant.com
+ *                 example: admin@restaurant.com
  *               password:
  *                 type: string
- *                 example: SecurePass123!
+ *                 example: Admin@1234
  *     responses:
  *       200:
- *         description: Login successful, returns token and user
+ *         description: Login successful
  *       401:
  *         description: Invalid email or password
  */
@@ -103,7 +116,54 @@ router.post(
   async (req: Request, res: Response, next: NextFunction) => {
     try {
       const result = await AuthService.login(req.body);
-      res.status(200).json({ success: true, data: result });
+      // Refresh token → httpOnly cookie (JS can't read it)
+      res.cookie(REFRESH_COOKIE, result.tokens.refreshToken, COOKIE_OPTIONS);
+      // Access token → JSON body (client stores in memory)
+      res.status(200).json({
+        success: true,
+        data: {
+          user: result.user,
+          accessToken: result.tokens.accessToken,
+        },
+      });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+/**
+ * @swagger
+ * /api/auth/refresh:
+ *   post:
+ *     summary: Get new access token using refresh token cookie
+ *     tags: [Auth]
+ *     security: []
+ *     responses:
+ *       200:
+ *         description: New access token issued
+ *       401:
+ *         description: Invalid or expired refresh token
+ */
+router.post(
+  '/refresh',
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const refreshToken = req.cookies?.[REFRESH_COOKIE];
+
+      if (!refreshToken) {
+        throw new UnauthorizedError('No refresh token provided');
+      }
+
+      const tokens = await AuthService.refresh(refreshToken);
+
+      // Rotate: set new refresh token cookie
+      res.cookie(REFRESH_COOKIE, tokens.refreshToken, COOKIE_OPTIONS);
+
+      res.status(200).json({
+        success: true,
+        data: { accessToken: tokens.accessToken },
+      });
     } catch (err) {
       next(err);
     }
@@ -127,8 +187,14 @@ router.post(
   authenticate,
   async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const token = req.headers.authorization!.split(' ')[1];
-      await AuthService.logout(token);
+      const refreshToken = req.cookies?.[REFRESH_COOKIE];
+
+      if (refreshToken) {
+        await AuthService.logout(refreshToken);
+      }
+
+      // Clear the cookie
+      res.clearCookie(REFRESH_COOKIE, { path: '/api/auth' });
       res.status(200).json({ success: true, message: 'Logged out successfully' });
     } catch (err) {
       next(err);
@@ -147,8 +213,6 @@ router.post(
  *     responses:
  *       200:
  *         description: Current user info
- *       401:
- *         description: Not authenticated
  */
 router.get(
   '/me',
@@ -200,6 +264,8 @@ router.post(
         req.body.oldPassword,
         req.body.newPassword
       );
+      // Clear refresh token cookie — force re-login after password change
+      res.clearCookie(REFRESH_COOKIE, { path: '/api/auth' });
       res.status(200).json({ success: true, message: 'Password changed successfully' });
     } catch (err) {
       next(err);

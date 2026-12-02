@@ -104,3 +104,5 @@ backup/
 .turbo
 .vercel
 .netlify
+
+.agents

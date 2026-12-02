@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import "./globals.css";
+import { SessionRestorer } from "@/components/SessionRestorer";
 
 export const metadata: Metadata = {
   title: "Restaurant Management System",
@@ -14,6 +15,7 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body className="antialiased">
+        <SessionRestorer />
         {children}
       </body>
     </html>

@@ -8,6 +8,27 @@
       "when": 1796018404313,
       "tag": "0000_loud_shaman",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796119000000,
+      "tag": "0001_add_refresh_token_to_sessions",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796188189882,
+      "tag": "0002_previous_pete_wisdom",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796188384236,
+      "tag": "0003_huge_spiral",
+      "breakpoints": true
     }
   ]
 }

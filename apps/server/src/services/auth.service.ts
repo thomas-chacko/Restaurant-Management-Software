@@ -1,6 +1,7 @@
 import argon2 from 'argon2';
 import jwt from 'jsonwebtoken';
-import { eq } from 'drizzle-orm';
+import crypto from 'crypto';
+import { eq, and, gt } from 'drizzle-orm';
 import { db } from '../db';
 import { users, sessions } from '../models';
 import { env } from '../config';
@@ -13,7 +14,8 @@ import {
 import { type AuthUser } from '../types';
 import { type Role } from '../constants';
 
-// Types
+// ─── Types ───────────────────────────────────────────────────────────────────
+
 export interface RegisterInput {
   email: string;
   password: string;
@@ -27,57 +29,68 @@ export interface LoginInput {
   password: string;
 }
 
-export interface AuthResponse {
-  user: AuthUser;
-  token: string;
+export interface AuthTokens {
+  accessToken: string;
+  refreshToken: string;
 }
 
-// Generate JWT token
-function generateToken(user: AuthUser): string {
+export interface AuthResponse {
+  user: AuthUser;
+  tokens: AuthTokens;
+}
+
+// ─── Token Helpers ───────────────────────────────────────────────────────────
+
+function generateAccessToken(user: AuthUser): string {
   return jwt.sign(
-    {
-      id: user.id,
-      email: user.email,
-      name: user.name,
-      role: user.role,
-    },
+    { id: user.id, email: user.email, name: user.name, role: user.role },
     env.JWT_SECRET as string,
-    { expiresIn: '24h' }
+    { expiresIn: '15m' }
   );
 }
 
-// Hash password using argon2id
+function generateRefreshToken(): string {
+  // 64 random bytes → 128 char hex string
+  return crypto.randomBytes(64).toString('hex');
+}
+
+async function hashRefreshToken(token: string): Promise<string> {
+  // SHA-256 hash — fast enough for refresh tokens (not passwords)
+  return crypto.createHash('sha256').update(token).digest('hex');
+}
+
 async function hashPassword(password: string): Promise<string> {
   return argon2.hash(password, {
     type: argon2.argon2id,
-    memoryCost: 65536, // 64MB
+    memoryCost: 65536,
     timeCost: 3,
     parallelism: 1,
   });
 }
 
-// Verify password against hash
 async function verifyPassword(hash: string, password: string): Promise<boolean> {
   return argon2.verify(hash, password);
 }
 
+function getRefreshTokenExpiry(): Date {
+  // 7 days from now
+  return new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+}
+
+// ─── Auth Service ─────────────────────────────────────────────────────────────
+
 export const AuthService = {
 
-  // Create new staff account (admin only)
+  // Register new staff account (admin only)
   async register(input: RegisterInput): Promise<AuthResponse> {
-    // Check email not already taken
     const existing = await db.query.users.findFirst({
       where: eq(users.email, input.email.toLowerCase()),
     });
 
-    if (existing) {
-      throw new ConflictError('Email already in use');
-    }
+    if (existing) throw new ConflictError('Email already in use');
 
-    // Hash password
     const passwordHash = await hashPassword(input.password);
 
-    // Insert user
     const [newUser] = await db.insert(users).values({
       email: input.email.toLowerCase(),
       passwordHash,
@@ -91,41 +104,31 @@ export const AuthService = {
       role: users.role,
     });
 
-    const token = generateToken(newUser);
+    const accessToken = generateAccessToken(newUser);
+    const refreshToken = generateRefreshToken();
+    const refreshTokenHash = await hashRefreshToken(refreshToken);
 
-    // Save session
-    const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000); // 24 hours
     await db.insert(sessions).values({
       userId: newUser.id,
-      token,
-      expiresAt,
+      refreshToken: refreshTokenHash,
+      expiresAt: getRefreshTokenExpiry(),
     });
 
-    return { user: newUser, token };
+    return { user: newUser, tokens: { accessToken, refreshToken } };
   },
 
   // Login with email and password
   async login(input: LoginInput): Promise<AuthResponse> {
-    // Find user by email
     const user = await db.query.users.findFirst({
       where: eq(users.email, input.email.toLowerCase()),
     });
 
-    if (!user) {
-      // Use same error as wrong password to prevent email enumeration
-      throw new UnauthorizedError('Invalid email or password');
-    }
+    // Same error for wrong email and wrong password (prevent enumeration)
+    if (!user) throw new UnauthorizedError('Invalid email or password');
+    if (!user.isActive) throw new UnauthorizedError('Account is deactivated');
 
-    if (!user.isActive) {
-      throw new UnauthorizedError('Account is deactivated');
-    }
-
-    // Verify password
     const isValid = await verifyPassword(user.passwordHash, input.password);
-
-    if (!isValid) {
-      throw new UnauthorizedError('Invalid email or password');
-    }
+    if (!isValid) throw new UnauthorizedError('Invalid email or password');
 
     const authUser: AuthUser = {
       id: user.id,
@@ -134,77 +137,102 @@ export const AuthService = {
       role: user.role,
     };
 
-    const token = generateToken(authUser);
+    const accessToken = generateAccessToken(authUser);
+    const refreshToken = generateRefreshToken();
+    const refreshTokenHash = await hashRefreshToken(refreshToken);
 
-    // Save session
-    const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
     await db.insert(sessions).values({
       userId: user.id,
-      token,
-      expiresAt,
+      refreshToken: refreshTokenHash,
+      expiresAt: getRefreshTokenExpiry(),
     });
 
-    return { user: authUser, token };
+    return { user: authUser, tokens: { accessToken, refreshToken } };
+  },
+
+  // Refresh access token using refresh token
+  async refresh(refreshToken: string): Promise<AuthTokens> {
+    const refreshTokenHash = await hashRefreshToken(refreshToken);
+
+    // Find valid session
+    const session = await db.query.sessions.findFirst({
+      where: and(
+        eq(sessions.refreshToken, refreshTokenHash),
+        gt(sessions.expiresAt, new Date())
+      ),
+    });
+
+    if (!session) throw new UnauthorizedError('Invalid or expired refresh token');
+
+    // Get user
+    const user = await db.query.users.findFirst({
+      where: eq(users.id, session.userId),
+      columns: { id: true, email: true, name: true, role: true, isActive: true },
+    });
+
+    if (!user || !user.isActive) throw new UnauthorizedError('Account not found or deactivated');
+
+    // Rotate refresh token (delete old, create new)
+    const newRefreshToken = generateRefreshToken();
+    const newRefreshTokenHash = await hashRefreshToken(newRefreshToken);
+
+    await db.delete(sessions).where(eq(sessions.id, session.id));
+
+    await db.insert(sessions).values({
+      userId: user.id,
+      refreshToken: newRefreshTokenHash,
+      expiresAt: getRefreshTokenExpiry(),
+    });
+
+    const accessToken = generateAccessToken({
+      id: user.id,
+      email: user.email,
+      name: user.name,
+      role: user.role,
+    });
+
+    return { accessToken, refreshToken: newRefreshToken };
   },
 
   // Logout - delete session
-  async logout(token: string): Promise<void> {
-    await db.delete(sessions).where(eq(sessions.token, token));
+  async logout(refreshToken: string): Promise<void> {
+    const refreshTokenHash = await hashRefreshToken(refreshToken);
+    await db.delete(sessions).where(eq(sessions.refreshToken, refreshTokenHash));
   },
 
   // Get current user info
   async getMe(userId: string): Promise<AuthUser> {
     const user = await db.query.users.findFirst({
       where: eq(users.id, userId),
-      columns: {
-        id: true,
-        email: true,
-        name: true,
-        role: true,
-      },
+      columns: { id: true, email: true, name: true, role: true },
     });
 
-    if (!user) {
-      throw new NotFoundError('User not found');
-    }
-
+    if (!user) throw new NotFoundError('User not found');
     return user;
   },
 
   // Change password
-  async changePassword(
-    userId: string,
-    oldPassword: string,
-    newPassword: string
-  ): Promise<void> {
+  async changePassword(userId: string, oldPassword: string, newPassword: string): Promise<void> {
     const user = await db.query.users.findFirst({
       where: eq(users.id, userId),
     });
 
-    if (!user) {
-      throw new NotFoundError('User not found');
-    }
+    if (!user) throw new NotFoundError('User not found');
 
-    // Verify old password first
     const isValid = await verifyPassword(user.passwordHash, oldPassword);
+    if (!isValid) throw new BadRequestError('Current password is incorrect');
 
-    if (!isValid) {
-      throw new BadRequestError('Current password is incorrect');
-    }
-
-    // Then check new password is different
     if (oldPassword === newPassword) {
       throw new BadRequestError('New password must be different from current password');
     }
 
-    // Hash and update new password
     const newHash = await hashPassword(newPassword);
 
     await db.update(users)
       .set({ passwordHash: newHash, updatedAt: new Date() })
       .where(eq(users.id, userId));
 
-    // Invalidate all existing sessions (force re-login everywhere)
+    // Invalidate all sessions — force re-login everywhere
     await db.delete(sessions).where(eq(sessions.userId, userId));
   },
 };

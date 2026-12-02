@@ -21,6 +21,8 @@ import {
   Shield,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useAuthStore } from "@/store";
+import { ConfirmModal } from "@/components/ui/Modal";
 
 interface SidebarProps {
   role: "admin" | "manager" | "kitchen" | "delivery";
@@ -138,17 +140,31 @@ const allMenuItems: MenuItem[] = [
 export function Sidebar({ role, isOpen, onClose }: SidebarProps) {
   const pathname = usePathname();
   const router = useRouter();
-  
+  const [showLogoutModal, setShowLogoutModal] = React.useState(false);
+
   // Filter menu items based on user role
   const links = allMenuItems.filter(item => item.roles.includes(role));
 
-  const handleLogout = () => {
-    // TODO: Clear authentication session
+  const logout = useAuthStore((s) => s.logout);
+
+  const handleLogoutConfirm = async () => {
+    setShowLogoutModal(false);
+    await logout();
     router.push("/login");
   };
 
   return (
     <>
+      <ConfirmModal
+        open={showLogoutModal}
+        onClose={() => setShowLogoutModal(false)}
+        onConfirm={handleLogoutConfirm}
+        title="Sign out"
+        description="Are you sure you want to sign out of your account?"
+        confirmLabel="Sign out"
+        variant="danger"
+      />
+
       {/* Mobile Overlay */}
       {isOpen && (
         <div
@@ -205,7 +221,7 @@ export function Sidebar({ role, isOpen, onClose }: SidebarProps) {
       {/* User section */}
       <div className="border-t border-zinc-200 p-4">
         <button
-          onClick={handleLogout}
+          onClick={() => setShowLogoutModal(true)}
           className="flex w-full cursor-pointer items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-zinc-700 transition-colors hover:bg-zinc-100"
         >
           <LogOut className="h-5 w-5" />
