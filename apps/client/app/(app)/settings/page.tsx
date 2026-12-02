@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { User, Lock } from "lucide-react";
 import { useAuthStore } from "@/store/authStore";
 import { apiFetch } from "@/lib/apiClient";
 import { Button } from "@/components/ui/button";
@@ -14,6 +15,20 @@ interface MeResponse {
     email: string;
     role: string;
   };
+}
+
+function SectionHeader({ icon: Icon, title, description }: { icon: React.ElementType; title: string; description: string }) {
+  return (
+    <div className="flex items-start gap-3">
+      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-zinc-100">
+        <Icon className="h-4 w-4 text-zinc-600" />
+      </div>
+      <div>
+        <h2 className="text-sm font-semibold text-zinc-900">{title}</h2>
+        <p className="text-xs text-zinc-500">{description}</p>
+      </div>
+    </div>
+  );
 }
 
 export default function SettingsPage() {
@@ -57,20 +72,18 @@ export default function SettingsPage() {
   const handleChangePassword = async (e: React.FormEvent) => {
     e.preventDefault();
     setPwError(null);
-
     if (!oldPassword || !newPassword || !confirmPassword) {
       setPwError("All fields are required.");
       return;
     }
     if (newPassword !== confirmPassword) {
-      setPwError("Passwords do not match");
+      setPwError("New passwords do not match.");
       return;
     }
     if (newPassword === oldPassword) {
-      setPwError("New password must differ from current password");
+      setPwError("New password must differ from current password.");
       return;
     }
-
     setPwLoading(true);
     try {
       await apiFetch("/api/auth/change-password", {
@@ -91,114 +104,126 @@ export default function SettingsPage() {
   };
 
   return (
-    <div className="mx-auto max-w-xl space-y-6 p-4 md:p-6">
-      {/* Profile section */}
-      {profileLoading ? (
-        <div className="rounded-xl border border-zinc-200 bg-white p-6 shadow-sm">
-          <div className="mb-4 h-5 w-24 animate-pulse rounded bg-zinc-200" />
-          <div className="space-y-4">
-            <div className="h-4 w-3/4 animate-pulse rounded bg-zinc-100" />
-            <div className="h-4 w-1/2 animate-pulse rounded bg-zinc-100" />
-            <div className="h-4 w-1/4 animate-pulse rounded bg-zinc-100" />
+    <div className="p-4 md:p-6">
+
+      {/* Page header */}
+      <div className="mb-6">
+        <h1 className="text-xl font-bold text-zinc-900">Settings</h1>
+        <p className="text-sm text-zinc-500">Manage your account and preferences</p>
+      </div>
+
+      <div className="space-y-6">
+
+        {/* ── Account section ─────────────────────────────── */}
+        <div>
+          <p className="mb-3 text-xs font-semibold uppercase tracking-widest text-zinc-400">Account</p>
+          <div className="overflow-hidden rounded-xl border border-zinc-200 bg-white shadow-sm">
+
+            {/* Profile row */}
+            <div className="border-b border-zinc-100 p-5">
+              <SectionHeader icon={User} title="Profile" description="Your account information" />
+              <div className="mt-4 pl-12">
+                {profileLoading ? (
+                  <div className="space-y-3">
+                    <div className="h-4 w-48 animate-pulse rounded bg-zinc-100" />
+                    <div className="h-4 w-64 animate-pulse rounded bg-zinc-100" />
+                    <div className="h-4 w-24 animate-pulse rounded bg-zinc-100" />
+                  </div>
+                ) : profileError ? (
+                  <p className="text-sm text-red-600">{profileError}</p>
+                ) : profile ? (
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                    <div>
+                      <p className="mb-0.5 text-xs text-zinc-400">Name</p>
+                      <p className="text-sm font-medium text-zinc-900">{profile.name}</p>
+                    </div>
+                    <div>
+                      <p className="mb-0.5 text-xs text-zinc-400">Email</p>
+                      <p className="text-sm font-medium text-zinc-900">{profile.email}</p>
+                    </div>
+                    <div>
+                      <p className="mb-0.5 text-xs text-zinc-400">Role</p>
+                      <p className="text-sm font-medium capitalize text-zinc-900">{profile.role}</p>
+                    </div>
+                  </div>
+                ) : null}
+              </div>
+            </div>
+
+            {/* Change Password row */}
+            <div className="p-5">
+              <SectionHeader icon={Lock} title="Change Password" description="Update your login password" />
+              <div className="mt-4 pl-12">
+                <form onSubmit={handleChangePassword} className="space-y-3">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                    <div>
+                      <label className="mb-1 block text-xs text-zinc-500">Current Password</label>
+                      <input
+                        type="password"
+                        value={oldPassword}
+                        onChange={(e) => setOldPassword(e.target.value)}
+                        disabled={pwLoading || pwSuccess}
+                        placeholder="••••••••"
+                        className="w-full rounded-lg border border-zinc-200 px-3 py-2 text-sm text-zinc-900 transition-colors focus:border-zinc-400 focus:outline-none disabled:opacity-50"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs text-zinc-500">New Password</label>
+                      <input
+                        type="password"
+                        value={newPassword}
+                        onChange={(e) => setNewPassword(e.target.value)}
+                        disabled={pwLoading || pwSuccess}
+                        placeholder="••••••••"
+                        className="w-full rounded-lg border border-zinc-200 px-3 py-2 text-sm text-zinc-900 transition-colors focus:border-zinc-400 focus:outline-none disabled:opacity-50"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs text-zinc-500">Confirm New Password</label>
+                      <input
+                        type="password"
+                        value={confirmPassword}
+                        onChange={(e) => setConfirmPassword(e.target.value)}
+                        disabled={pwLoading || pwSuccess}
+                        placeholder="••••••••"
+                        className="w-full rounded-lg border border-zinc-200 px-3 py-2 text-sm text-zinc-900 transition-colors focus:border-zinc-400 focus:outline-none disabled:opacity-50"
+                      />
+                    </div>
+                  </div>
+
+                  {pwError && (
+                    <p className="text-xs text-red-600">{pwError}</p>
+                  )}
+                  {pwSuccess && (
+                    <p className="text-xs text-green-600">Password changed. Logging you out...</p>
+                  )}
+
+                  <Button
+                    type="submit"
+                    size="sm"
+                    disabled={pwLoading || pwSuccess}
+                  >
+                    {pwLoading ? (
+                      <span className="flex items-center gap-2">
+                        <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white border-t-transparent" />
+                        Updating...
+                      </span>
+                    ) : "Update Password"}
+                  </Button>
+                </form>
+              </div>
+            </div>
+
           </div>
         </div>
-      ) : profileError ? (
-        <div className="rounded-xl border border-red-200 bg-red-50 p-6">
-          <p className="text-sm text-red-700">{profileError}</p>
-        </div>
-      ) : profile ? (
-        <div className="rounded-xl border border-zinc-200 bg-white p-6 shadow-sm">
-          <h2 className="mb-4 text-lg font-semibold text-zinc-900">Profile</h2>
-          <div className="space-y-4">
-            <div>
-              <p className="mb-1 text-xs font-medium uppercase tracking-wide text-zinc-500">Name</p>
-              <p className="text-sm text-zinc-900">{profile.name}</p>
-            </div>
-            <div>
-              <p className="mb-1 text-xs font-medium uppercase tracking-wide text-zinc-500">Email</p>
-              <p className="text-sm text-zinc-900">{profile.email}</p>
-            </div>
-            <div>
-              <p className="mb-1 text-xs font-medium uppercase tracking-wide text-zinc-500">Role</p>
-              <p className="text-sm capitalize text-zinc-900">{profile.role}</p>
-            </div>
+
+        {/* Future sections go here, e.g.:
+          <div>
+            <p className="mb-3 text-xs font-semibold uppercase tracking-widest text-zinc-400">Restaurant</p>
+            ...
           </div>
-          <p className="mt-4 text-xs text-zinc-400">Contact an administrator to update your profile.</p>
-        </div>
-      ) : null}
+        */}
 
-      {/* Change Password section */}
-      <div className="rounded-xl border border-zinc-200 bg-white p-6 shadow-sm">
-        <h2 className="mb-4 text-lg font-semibold text-zinc-900">Change Password</h2>
-
-        <form onSubmit={handleChangePassword} className="space-y-4">
-          <label className="block">
-            <span className="mb-1 block text-xs font-medium uppercase tracking-wide text-zinc-500">
-              Current Password
-            </span>
-            <input
-              type="password"
-              value={oldPassword}
-              onChange={(e) => setOldPassword(e.target.value)}
-              disabled={pwLoading || pwSuccess}
-              className="w-full rounded-lg border border-zinc-200 px-3 py-2 text-sm text-zinc-900 transition-colors focus:border-zinc-400 focus:outline-none disabled:opacity-50"
-            />
-          </label>
-
-          <label className="block">
-            <span className="mb-1 block text-xs font-medium uppercase tracking-wide text-zinc-500">
-              New Password
-            </span>
-            <input
-              type="password"
-              value={newPassword}
-              onChange={(e) => setNewPassword(e.target.value)}
-              disabled={pwLoading || pwSuccess}
-              className="w-full rounded-lg border border-zinc-200 px-3 py-2 text-sm text-zinc-900 transition-colors focus:border-zinc-400 focus:outline-none disabled:opacity-50"
-            />
-          </label>
-
-          <label className="block">
-            <span className="mb-1 block text-xs font-medium uppercase tracking-wide text-zinc-500">
-              Confirm New Password
-            </span>
-            <input
-              type="password"
-              value={confirmPassword}
-              onChange={(e) => setConfirmPassword(e.target.value)}
-              disabled={pwLoading || pwSuccess}
-              className="w-full rounded-lg border border-zinc-200 px-3 py-2 text-sm text-zinc-900 transition-colors focus:border-zinc-400 focus:outline-none disabled:opacity-50"
-            />
-          </label>
-
-          {pwError && (
-            <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2">
-              <p className="text-sm text-red-700">{pwError}</p>
-            </div>
-          )}
-
-          {pwSuccess && (
-            <div className="rounded-lg border border-green-200 bg-green-50 px-3 py-2">
-              <p className="text-sm text-green-700">Password changed. You will be logged out.</p>
-            </div>
-          )}
-
-          <Button
-            type="submit"
-            variant="default"
-            className="w-full"
-            disabled={pwLoading || pwSuccess}
-          >
-            {pwLoading ? (
-              <span className="flex items-center gap-2">
-                <span className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
-                Please wait...
-              </span>
-            ) : (
-              "Change Password"
-            )}
-          </Button>
-        </form>
       </div>
     </div>
   );
