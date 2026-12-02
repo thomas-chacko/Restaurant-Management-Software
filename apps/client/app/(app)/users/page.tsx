@@ -371,7 +371,7 @@ export default function UsersPage() {
       </div>
 
       {/* Table */}
-      <div className="overflow-hidden rounded-xl border border-zinc-200 bg-white shadow-sm">
+      <div className="rounded-xl border border-zinc-200 bg-white shadow-sm">
         {loading ? (
           <div className="divide-y divide-zinc-100">
             {[...Array(PAGE_LIMIT)].map((_, i) => (
@@ -394,6 +394,7 @@ export default function UsersPage() {
         ) : (
           <>
             {/* Desktop table */}
+            <div className="overflow-x-auto">
             <table className="hidden w-full text-sm md:table">
               <thead>
                 <tr className="border-b border-zinc-100 bg-zinc-50 text-left text-xs font-medium uppercase tracking-wide text-zinc-400">
@@ -438,6 +439,7 @@ export default function UsersPage() {
                 ))}
               </tbody>
             </table>
+            </div>
 
             {/* Mobile cards */}
             <div className="divide-y divide-zinc-100 md:hidden">
@@ -612,7 +614,7 @@ function UserMenu({ user, open, onToggle, onEdit, onToggleStatus, onResetPasswor
         <MoreVertical className="h-4 w-4" />
       </button>
       {open && (
-        <div className={`absolute right-0 z-20 min-w-40 rounded-xl border border-zinc-200 bg-white py-1 shadow-lg ${isLast ? "bottom-9" : "top-9"}`}>
+        <div className={`absolute right-0 z-50 min-w-40 rounded-xl border border-zinc-200 bg-white py-1 shadow-lg ${isLast ? "bottom-9" : "top-9"}`}>
           <button onClick={onEdit}
             className="flex w-full cursor-pointer items-center gap-2 px-3 py-2 text-sm text-zinc-700 hover:bg-zinc-50">
             <ShieldCheck className="h-4 w-4" /> Edit
