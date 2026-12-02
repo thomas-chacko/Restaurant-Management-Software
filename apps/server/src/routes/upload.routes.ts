@@ -20,7 +20,54 @@ const upload = multer({
   },
 });
 
-// POST /api/upload/image — admin/manager only
+/**
+ * @swagger
+ * tags:
+ *   name: Upload
+ *   description: File upload endpoints
+ */
+
+/**
+ * @swagger
+ * /api/upload/image:
+ *   post:
+ *     summary: Upload an image to Cloudinary (admin/manager)
+ *     tags: [Upload]
+ *     security:
+ *       - bearerAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         multipart/form-data:
+ *           schema:
+ *             type: object
+ *             required: [image]
+ *             properties:
+ *               image:
+ *                 type: string
+ *                 format: binary
+ *                 description: JPG, PNG, or WebP image — max 5MB
+ *     responses:
+ *       200:
+ *         description: Image uploaded successfully
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                 data:
+ *                   type: object
+ *                   properties:
+ *                     url:
+ *                       type: string
+ *                       example: https://res.cloudinary.com/your-cloud/image/upload/v123/restaurant/menu/abc.jpg
+ *       400:
+ *         description: No file provided, invalid file type, or Cloudinary not configured
+ *       403:
+ *         description: Forbidden
+ */
 router.post(
   '/image',
   authenticate,
