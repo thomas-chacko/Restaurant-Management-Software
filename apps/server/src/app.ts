@@ -9,6 +9,7 @@ import { logger } from './utils';
 import healthRouter from './routes/health.routes';
 import authRouter from './routes/auth.routes';
 import userRouter from './routes/user.routes';
+import auditRouter from './routes/audit.routes';
 
 const app = express();
 
@@ -65,6 +66,7 @@ if (env.NODE_ENV === 'development') {
 app.use('/api/health', healthRouter);
 app.use('/api/auth', authRouter);
 app.use('/api/users', userRouter);
+app.use('/api/audit-logs', auditRouter);
 
 app.get('/api', (_req, res) => {
   res.json({

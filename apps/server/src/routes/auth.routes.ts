@@ -12,7 +12,7 @@ const REFRESH_COOKIE = 'refreshToken';
 const COOKIE_OPTIONS = {
   httpOnly: true,                                    // JS cannot read it
   secure: process.env.NODE_ENV === 'production',     // HTTPS only in production
-  sameSite: 'strict' as const,                       // CSRF protection
+  sameSite: (process.env.NODE_ENV === 'production' ? 'strict' : 'lax') as 'strict' | 'lax',
   maxAge: 7 * 24 * 60 * 60 * 1000,                  // 7 days in ms
   path: '/api/auth',                                 // Only sent to auth routes
 };
@@ -115,7 +115,7 @@ router.post(
   validate(loginSchema),
   async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const result = await AuthService.login(req.body);
+      const result = await AuthService.login(req.body, req.ip);
       // Refresh token → httpOnly cookie (JS can't read it)
       res.cookie(REFRESH_COOKIE, result.tokens.refreshToken, COOKIE_OPTIONS);
       // Access token → JSON body (client stores in memory)
@@ -155,14 +155,16 @@ router.post(
         throw new UnauthorizedError('No refresh token provided');
       }
 
-      const tokens = await AuthService.refresh(refreshToken);
+      const result = await AuthService.refresh(refreshToken);
 
-      // Rotate: set new refresh token cookie
-      res.cookie(REFRESH_COOKIE, tokens.refreshToken, COOKIE_OPTIONS);
+      // Only set a new cookie if the token was rotated
+      if (result.refreshToken !== refreshToken) {
+        res.cookie(REFRESH_COOKIE, result.refreshToken, COOKIE_OPTIONS);
+      }
 
       res.status(200).json({
         success: true,
-        data: { accessToken: tokens.accessToken },
+        data: { accessToken: result.accessToken, user: result.user },
       });
     } catch (err) {
       next(err);
@@ -190,7 +192,7 @@ router.post(
       const refreshToken = req.cookies?.[REFRESH_COOKIE];
 
       if (refreshToken) {
-        await AuthService.logout(refreshToken);
+        await AuthService.logout(refreshToken, req.user!.id, req.ip);
       }
 
       // Clear the cookie
@@ -262,7 +264,8 @@ router.post(
       await AuthService.changePassword(
         req.user!.id,
         req.body.oldPassword,
-        req.body.newPassword
+        req.body.newPassword,
+        req.ip
       );
       // Clear refresh token cookie — force re-login after password change
       res.clearCookie(REFRESH_COOKIE, { path: '/api/auth' });

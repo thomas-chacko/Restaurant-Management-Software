@@ -29,11 +29,16 @@ export function errorHandler(
 
   // Custom app errors
   if (err instanceof AppError) {
-    res.status(err.statusCode).json({
+    const response: Record<string, unknown> = {
       success: false,
       error: err.message,
-      ...(err instanceof ValidationError && { details: err.errors }),
-    });
+    };
+    if (err instanceof ValidationError && Array.isArray(err.errors) && err.errors.length > 0) {
+      const firstError = err.errors[0] as { message?: string };
+      response.error = firstError?.message ?? err.message;
+      response.details = err.errors;
+    }
+    res.status(err.statusCode).json(response);
     return;
   }
 

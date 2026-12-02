@@ -6,6 +6,7 @@ import { useAuthStore } from "@/store/authStore";
 import { apiFetch } from "@/lib/apiClient";
 import { Button } from "@/components/ui/button";
 import { Modal, ConfirmModal } from "@/components/ui/Modal";
+import { formatDateOnly } from "@/lib/utils";
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -285,8 +286,16 @@ export default function UsersPage() {
     e.preventDefault();
     if (!resetUser) return;
     setResetError(null);
-    if (!newPassword || newPassword.length < 6) {
-      setResetError("Password must be at least 6 characters.");
+    if (!newPassword || newPassword.length < 8) {
+      setResetError("Password must be at least 8 characters.");
+      return;
+    }
+    if (!/[A-Z]/.test(newPassword)) {
+      setResetError("Password must contain at least one uppercase letter.");
+      return;
+    }
+    if (!/[0-9]/.test(newPassword)) {
+      setResetError("Password must contain at least one number.");
       return;
     }
     setResetLoading(true);
@@ -404,7 +413,7 @@ export default function UsersPage() {
                     <td className="px-5 py-3.5"><RoleBadge role={user.role} /></td>
                     <td className="px-5 py-3.5 text-zinc-600">{user.phone}</td>
                     <td className="px-5 py-3.5"><StatusBadge isActive={user.isActive} /></td>
-                    <td className="px-5 py-3.5 text-zinc-400">{new Date(user.createdAt).toLocaleDateString()}</td>
+                    <td className="px-5 py-3.5 text-zinc-400">{formatDateOnly(user.createdAt)}</td>
                     <td className="px-5 py-3.5">
                       <UserMenu
                         user={user}
@@ -545,6 +554,7 @@ export default function UsersPage() {
             <input type="password" value={newPassword}
               onChange={e => setNewPassword(e.target.value)}
               className="w-full rounded-lg border border-zinc-200 px-3 py-2 text-sm focus:border-zinc-400 focus:outline-none" />
+            <p className="mt-1 text-xs text-zinc-400">Min 8 characters, one uppercase letter, one number.</p>
           </div>
           {resetError && <p className="text-xs text-red-600">{resetError}</p>}
           <div className="flex gap-3 pt-1">
