@@ -10,6 +10,9 @@ import healthRouter from './routes/health.routes';
 import authRouter from './routes/auth.routes';
 import userRouter from './routes/user.routes';
 import auditRouter from './routes/audit.routes';
+import categoryRouter from './routes/category.routes';
+import menuRouter from './routes/menu.routes';
+import uploadRouter from './routes/upload.routes';
 
 const app = express();
 
@@ -67,6 +70,9 @@ app.use('/api/health', healthRouter);
 app.use('/api/auth', authRouter);
 app.use('/api/users', userRouter);
 app.use('/api/audit-logs', auditRouter);
+app.use('/api/categories', categoryRouter);
+app.use('/api/menu', menuRouter);
+app.use('/api/upload', uploadRouter);
 
 app.get('/api', (_req, res) => {
   res.json({
