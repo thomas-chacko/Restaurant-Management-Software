@@ -168,6 +168,7 @@ button, a, [role="button"], [onClick] {
 ## Definition of done
 
 - Typecheck and lint pass.
+- Run `npm run build` in both `apps/server` and `apps/client` to confirm no build errors.
 - Role and permission checks verified manually via Swagger.
 - No secrets or real data added.
 - Business rules changed? `docs/business-rules.md` is updated.

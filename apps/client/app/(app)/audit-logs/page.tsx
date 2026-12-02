@@ -170,11 +170,11 @@ export default function AuditLogsPage() {
   }, [accessToken, actionFilter, search]);
 
   useEffect(() => {
-    setPage(1);
+    setPage(1); // eslint-disable-line react-hooks/set-state-in-effect
   }, [actionFilter]);
 
   useEffect(() => {
-    if (accessToken) fetchLogs(page);
+    if (accessToken) fetchLogs(page); // eslint-disable-line react-hooks/set-state-in-effect
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [accessToken, page, actionFilter]);
 

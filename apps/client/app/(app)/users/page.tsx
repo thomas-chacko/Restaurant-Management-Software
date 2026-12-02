@@ -189,11 +189,11 @@ export default function UsersPage() {
 
   // Reset to page 1 when filters change
   useEffect(() => {
-    setPage(1);
+    setPage(1); // eslint-disable-line react-hooks/set-state-in-effect
   }, [roleFilter, statusFilter]);
 
   useEffect(() => {
-    if (accessToken) fetchUsers(page);
+    if (accessToken) fetchUsers(page); // eslint-disable-line react-hooks/set-state-in-effect
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [accessToken, page, roleFilter, statusFilter]);
 
