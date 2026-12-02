@@ -35,8 +35,8 @@ export async function apiFetch<T = unknown>(
 
   if (response.status !== 401) {
     if (!response.ok) {
-      const errorBody = await response.json().catch(() => ({}));
-      throw new Error((errorBody as { message?: string }).message ?? `Request failed: ${response.status}`);
+      const errorBody = await response.json().catch(() => ({})) as { error?: string; message?: string };
+      throw new Error(errorBody.error ?? errorBody.message ?? `Request failed: ${response.status}`);
     }
     return response.json() as Promise<T>;
   }
@@ -61,8 +61,8 @@ export async function apiFetch<T = unknown>(
   });
 
   if (!retryResponse.ok) {
-    const errorBody = await retryResponse.json().catch(() => ({}));
-    throw new Error((errorBody as { message?: string }).message ?? `Request failed: ${retryResponse.status}`);
+    const errorBody = await retryResponse.json().catch(() => ({})) as { error?: string; message?: string };
+    throw new Error(errorBody.error ?? errorBody.message ?? `Request failed: ${retryResponse.status}`);
   }
 
   return retryResponse.json() as Promise<T>;

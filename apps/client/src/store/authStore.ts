@@ -17,6 +17,14 @@ interface LoginResponse {
   };
 }
 
+interface RefreshResponse {
+  success: boolean;
+  data: {
+    accessToken: string;
+    user: AuthUser;
+  };
+}
+
 interface AuthState {
   user: AuthUser | null;
   accessToken: string | null;
@@ -29,9 +37,12 @@ interface AuthState {
 export const useAuthStore = create<AuthState>((set, get) => ({
   user: null,
   accessToken: null,
-  isLoading: true,
+  isLoading: false,
 
   restoreSession: async () => {
+    // Prevent double-invocation (React StrictMode fires effects twice in dev)
+    if (get().isLoading || get().user) return;
+    set({ isLoading: true });
     try {
       const response = await fetch(`${API_URL}/api/auth/refresh`, {
         method: "POST",
@@ -39,7 +50,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       });
 
       if (response.ok) {
-        const data = (await response.json()) as LoginResponse;
+        const data = (await response.json()) as RefreshResponse;
         set({ user: data.data.user, accessToken: data.data.accessToken });
       }
       // On failure, leave user as null — layout will redirect to /login

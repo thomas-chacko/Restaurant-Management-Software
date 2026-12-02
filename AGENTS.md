@@ -102,6 +102,19 @@ button, a, [role="button"], [onClick] {
 
 ## Non-negotiable rules
 
+### Date and time formatting
+- Display dates as `dd/mm/yyyy` (e.g. 02/12/2026).
+- Display times as `hh:mm AM/PM` (e.g. 03:38 PM).
+- Always use this format consistently across all pages and components.
+- Never display raw ISO strings to the user.
+
+### Pagination
+- Every list endpoint that can grow over time must support offset pagination: `?page=1&limit=20`.
+- Response shape must always be: `{ success, data: [...], pagination: { page, limit, total, totalPages } }`.
+- Default limit: 20. Max limit: 100. Never return all rows without a limit.
+- Small bounded datasets (categories, tables) are exempt — they can return all rows.
+- Frontend list pages must use the `PaginationBar` component (already in `apps/client/app/(app)/users/page.tsx`) for consistent UI.
+
 ### Money
 - Store and calculate all money as integer paise. Never use floats.
 - Round only at defined points in billing, and document the rule in `docs/business-rules.md`.
@@ -155,6 +168,7 @@ button, a, [role="button"], [onClick] {
 ## Definition of done
 
 - Typecheck and lint pass.
+- Run `npm run build` in both `apps/server` and `apps/client` to confirm no build errors.
 - Role and permission checks verified manually via Swagger.
 - No secrets or real data added.
 - Business rules changed? `docs/business-rules.md` is updated.

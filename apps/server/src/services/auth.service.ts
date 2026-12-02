@@ -1,9 +1,9 @@
 import argon2 from 'argon2';
 import jwt from 'jsonwebtoken';
 import crypto from 'crypto';
-import { eq, and, gt } from 'drizzle-orm';
+import { eq, and, gt, lt } from 'drizzle-orm';
 import { db } from '../db';
-import { users, sessions } from '../models';
+import { users, sessions, auditLogs } from '../models';
 import { env } from '../config';
 import {
   UnauthorizedError,
@@ -118,7 +118,7 @@ export const AuthService = {
   },
 
   // Login with email and password
-  async login(input: LoginInput): Promise<AuthResponse> {
+  async login(input: LoginInput, ipAddress?: string): Promise<AuthResponse> {
     const user = await db.query.users.findFirst({
       where: eq(users.email, input.email.toLowerCase()),
     });
@@ -141,17 +141,33 @@ export const AuthService = {
     const refreshToken = generateRefreshToken();
     const refreshTokenHash = await hashRefreshToken(refreshToken);
 
+    // Clean up expired sessions for this user before creating a new one
+    await db.delete(sessions).where(
+      and(
+        eq(sessions.userId, user.id),
+        lt(sessions.expiresAt, new Date())
+      )
+    );
+
     await db.insert(sessions).values({
       userId: user.id,
       refreshToken: refreshTokenHash,
       expiresAt: getRefreshTokenExpiry(),
     });
 
+    await db.insert(auditLogs).values({
+      userId: user.id,
+      action: 'staff_login',
+      resourceType: 'session',
+      metadata: { email: user.email, role: user.role },
+      ipAddress: ipAddress ?? null,
+    });
+
     return { user: authUser, tokens: { accessToken, refreshToken } };
   },
 
   // Refresh access token using refresh token
-  async refresh(refreshToken: string): Promise<AuthTokens> {
+  async refresh(refreshToken: string): Promise<AuthTokens & { user: AuthUser }> {
     const refreshTokenHash = await hashRefreshToken(refreshToken);
 
     // Find valid session
@@ -172,32 +188,50 @@ export const AuthService = {
 
     if (!user || !user.isActive) throw new UnauthorizedError('Account not found or deactivated');
 
-    // Rotate refresh token (delete old, create new)
-    const newRefreshToken = generateRefreshToken();
-    const newRefreshTokenHash = await hashRefreshToken(newRefreshToken);
-
-    await db.delete(sessions).where(eq(sessions.id, session.id));
-
-    await db.insert(sessions).values({
-      userId: user.id,
-      refreshToken: newRefreshTokenHash,
-      expiresAt: getRefreshTokenExpiry(),
-    });
-
-    const accessToken = generateAccessToken({
+    const authUser: AuthUser = {
       id: user.id,
       email: user.email,
       name: user.name,
       role: user.role,
-    });
+    };
 
-    return { accessToken, refreshToken: newRefreshToken };
+    // Only rotate refresh token if it expires within 1 day
+    // This prevents double-invocation (React StrictMode etc.) from invalidating the session
+    const oneDayFromNow = new Date(Date.now() + 24 * 60 * 60 * 1000);
+    const shouldRotate = session.expiresAt < oneDayFromNow;
+
+    let newRefreshToken = refreshToken;
+
+    if (shouldRotate) {
+      newRefreshToken = generateRefreshToken();
+      const newRefreshTokenHash = await hashRefreshToken(newRefreshToken);
+      await db.delete(sessions).where(eq(sessions.id, session.id));
+      await db.insert(sessions).values({
+        userId: user.id,
+        refreshToken: newRefreshTokenHash,
+        expiresAt: getRefreshTokenExpiry(),
+      });
+    }
+
+    const accessToken = generateAccessToken(authUser);
+
+    return { accessToken, refreshToken: newRefreshToken, user: authUser };
   },
 
   // Logout - delete session
-  async logout(refreshToken: string): Promise<void> {
+  async logout(refreshToken: string, userId?: string, ipAddress?: string): Promise<void> {
     const refreshTokenHash = await hashRefreshToken(refreshToken);
     await db.delete(sessions).where(eq(sessions.refreshToken, refreshTokenHash));
+
+    if (userId) {
+      await db.insert(auditLogs).values({
+        userId,
+        action: 'staff_logout',
+        resourceType: 'session',
+        metadata: {},
+        ipAddress: ipAddress ?? null,
+      });
+    }
   },
 
   // Get current user info
@@ -212,7 +246,7 @@ export const AuthService = {
   },
 
   // Change password
-  async changePassword(userId: string, oldPassword: string, newPassword: string): Promise<void> {
+  async changePassword(userId: string, oldPassword: string, newPassword: string, ipAddress?: string): Promise<void> {
     const user = await db.query.users.findFirst({
       where: eq(users.id, userId),
     });
@@ -234,5 +268,14 @@ export const AuthService = {
 
     // Invalidate all sessions — force re-login everywhere
     await db.delete(sessions).where(eq(sessions.userId, userId));
+
+    await db.insert(auditLogs).values({
+      userId,
+      action: 'password_changed',
+      resourceType: 'user',
+      resourceId: userId,
+      metadata: {},
+      ipAddress: ipAddress ?? null,
+    });
   },
 };

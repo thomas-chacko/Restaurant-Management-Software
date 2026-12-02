@@ -56,6 +56,22 @@ const pageTitles: Record<string, { title: string; description?: string }> = {
     title: "Kitchen Queue",
     description: "Manage kitchen orders",
   },
+  "/users": {
+    title: "Users",
+    description: "Manage staff accounts and roles",
+  },
+  "/audit-logs": {
+    title: "Audit Logs",
+    description: "View system activity logs",
+  },
+  "/categories": {
+    title: "Categories",
+    description: "Manage menu categories",
+  },
+  "/tax-billing": {
+    title: "Tax & Billing",
+    description: "Configure tax and billing settings",
+  },
 };
 
 export default function AppLayout({
@@ -64,6 +80,7 @@ export default function AppLayout({
   children: React.ReactNode;
 }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [mounted, setMounted] = useState(false);
   const pathname = usePathname();
   const router = useRouter();
   const user = useAuthStore((s) => s.user);
@@ -71,12 +88,17 @@ export default function AppLayout({
   const pageInfo = pageTitles[pathname] || { title: "Restaurant Management" };
 
   useEffect(() => {
-    if (!isLoading && user === null) {
+    setMounted(true); // eslint-disable-line react-hooks/set-state-in-effect
+  }, []);
+
+  useEffect(() => {
+    if (mounted && !isLoading && user === null) {
       router.push("/login");
     }
-  }, [isLoading, user, router]);
+  }, [mounted, isLoading, user, router]);
 
-  if (isLoading) {
+  // Before client mount or while restoring session — show spinner
+  if (!mounted || isLoading) {
     return (
       <div className="flex min-h-screen items-center justify-center">
         <span className="h-10 w-10 animate-spin rounded-full border-4 border-zinc-200 border-t-zinc-900" />
@@ -85,7 +107,6 @@ export default function AppLayout({
   }
 
   if (!user) {
-    // Redirect is in flight — render nothing while navigation completes
     return null;
   }
 

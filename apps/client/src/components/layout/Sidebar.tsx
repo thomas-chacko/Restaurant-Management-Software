@@ -9,7 +9,6 @@ import {
   CreditCard,
   Truck,
   UtensilsCrossed,
-  Users,
   FileText,
   LogOut,
   ChefHat,
@@ -93,12 +92,7 @@ const allMenuItems: MenuItem[] = [
     icon: UserCircle,
     roles: ["admin", "manager"]
   },
-  { 
-    href: "/staff", 
-    label: "Staff", 
-    icon: Users,
-    roles: ["admin", "manager"]
-  },
+
   { 
     href: "/categories", 
     label: "Categories", 
@@ -113,7 +107,7 @@ const allMenuItems: MenuItem[] = [
   },
   { 
     href: "/users", 
-    label: "Users & Roles", 
+    label: "Users", 
     icon: Shield,
     roles: ["admin"]
   },
