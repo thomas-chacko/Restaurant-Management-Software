@@ -46,19 +46,15 @@ router.get(
   authorize(['admin']),
   async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const { role, isActive } = req.query;
-
-      const filters: { role?: Role; isActive?: boolean } = {};
-
-      if (role !== undefined) {
-        filters.role = role as Role;
-      }
-      if (isActive !== undefined) {
-        filters.isActive = isActive === 'true';
-      }
-
-      const data = await UserService.listUsers(filters);
-      res.status(200).json({ success: true, data });
+      const { role, isActive, search, page, limit } = req.query;
+      const result = await UserService.listUsers({
+        role: role as Role | undefined,
+        isActive: isActive !== undefined ? isActive === 'true' : undefined,
+        search: search as string | undefined,
+        page: page ? parseInt(page as string, 10) : undefined,
+        limit: limit ? parseInt(limit as string, 10) : undefined,
+      });
+      res.status(200).json({ success: true, ...result });
     } catch (err) {
       next(err);
     }

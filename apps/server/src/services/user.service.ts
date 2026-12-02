@@ -1,5 +1,5 @@
 import argon2 from 'argon2';
-import { eq, and } from 'drizzle-orm';
+import { eq, and, count, ilike, or } from 'drizzle-orm';
 import { db } from '../db';
 import { users, sessions, auditLogs } from '../models';
 import { NotFoundError, ConflictError, BadRequestError } from '../utils/errors';
@@ -19,6 +19,24 @@ export interface UpdateUserInput {
   name?: string;
   phone?: string;
   role?: Role;
+}
+
+export interface ListUsersFilters {
+  role?: Role;
+  isActive?: boolean;
+  search?: string;
+  page?: number;
+  limit?: number;
+}
+
+export interface PaginatedResult<T> {
+  data: T[];
+  pagination: {
+    page: number;
+    limit: number;
+    total: number;
+    totalPages: number;
+  };
 }
 
 // Selected user columns — passwordHash is never included
@@ -45,23 +63,42 @@ async function hashPassword(password: string): Promise<string> {
 // ─── User Service ─────────────────────────────────────────────────────────────
 
 export const UserService = {
+  async listUsers(filters: ListUsersFilters) {
+    const page = Math.max(1, filters.page ?? 1);
+    const limit = Math.min(100, Math.max(1, filters.limit ?? 20));
+    const offset = (page - 1) * limit;
 
-  async listUsers(filters: { role?: Role; isActive?: boolean }) {
     const conditions = [];
-
     if (filters.role !== undefined) {
       conditions.push(eq(users.role, filters.role));
     }
     if (filters.isActive !== undefined) {
       conditions.push(eq(users.isActive, filters.isActive));
     }
+    if (filters.search) {
+      conditions.push(
+        or(
+          ilike(users.name, `%${filters.search}%`),
+          ilike(users.email, `%${filters.search}%`),
+        )
+      );
+    }
+    const where = conditions.length > 0 ? and(...conditions) : undefined;
 
-    const rows = await db
-      .select(userColumns)
-      .from(users)
-      .where(conditions.length > 0 ? and(...conditions) : undefined);
+    const [rows, [{ total }]] = await Promise.all([
+      db.select(userColumns).from(users).where(where).limit(limit).offset(offset),
+      db.select({ total: count() }).from(users).where(where),
+    ]);
 
-    return rows;
+    return {
+      data: rows,
+      pagination: {
+        page,
+        limit,
+        total: Number(total),
+        totalPages: Math.ceil(Number(total) / limit),
+      },
+    };
   },
 
   async getUserById(id: string) {
@@ -70,7 +107,6 @@ export const UserService = {
       .from(users)
       .where(eq(users.id, id))
       .limit(1);
-
     if (!user) throw new NotFoundError('User not found');
     return user;
   },
@@ -83,11 +119,8 @@ export const UserService = {
     const existing = await db.query.users.findFirst({
       where: eq(users.email, input.email.toLowerCase()),
     });
-
     if (existing) throw new ConflictError('Email already in use');
-
     const passwordHash = await hashPassword(input.password);
-
     const [newUser] = await db
       .insert(users)
       .values({
@@ -98,7 +131,6 @@ export const UserService = {
         phone: input.phone,
       })
       .returning(userColumns);
-
     await db.insert(auditLogs).values({
       userId: requestingUserId,
       action: 'user_created',
@@ -107,7 +139,6 @@ export const UserService = {
       metadata: { name: newUser.name, email: newUser.email, role: newUser.role },
       ipAddress: ipAddress ?? null,
     });
-
     return newUser;
   },
 
@@ -115,23 +146,18 @@ export const UserService = {
     const existing = await db.query.users.findFirst({
       where: eq(users.id, id),
     });
-
     if (!existing) throw new NotFoundError('User not found');
-
     const updateFields: Partial<typeof users.$inferInsert> = {
       updatedAt: new Date(),
     };
-
     if (input.name !== undefined) updateFields.name = input.name;
     if (input.phone !== undefined) updateFields.phone = input.phone;
     if (input.role !== undefined) updateFields.role = input.role;
-
     const [updated] = await db
       .update(users)
       .set(updateFields)
       .where(eq(users.id, id))
       .returning(userColumns);
-
     return updated;
   },
 
@@ -143,18 +169,14 @@ export const UserService = {
     if (id === requestingUserId) {
       throw new BadRequestError('Cannot deactivate your own account');
     }
-
     const user = await db.query.users.findFirst({
       where: eq(users.id, id),
     });
-
     if (!user) throw new NotFoundError('User not found');
-
     await db
       .update(users)
       .set({ isActive: false, updatedAt: new Date() })
       .where(eq(users.id, id));
-
     await db.insert(auditLogs).values({
       userId: requestingUserId,
       action: 'user_deactivated',
@@ -173,14 +195,11 @@ export const UserService = {
     const user = await db.query.users.findFirst({
       where: eq(users.id, id),
     });
-
     if (!user) throw new NotFoundError('User not found');
-
     await db
       .update(users)
       .set({ isActive: true, updatedAt: new Date() })
       .where(eq(users.id, id));
-
     await db.insert(auditLogs).values({
       userId: requestingUserId,
       action: 'user_activated',
@@ -200,19 +219,13 @@ export const UserService = {
     const user = await db.query.users.findFirst({
       where: eq(users.id, id),
     });
-
     if (!user) throw new NotFoundError('User not found');
-
     const passwordHash = await hashPassword(newPassword);
-
     await db
       .update(users)
       .set({ passwordHash, updatedAt: new Date() })
       .where(eq(users.id, id));
-
-    // Invalidate all sessions for this user
     await db.delete(sessions).where(eq(sessions.userId, id));
-
     await db.insert(auditLogs).values({
       userId: requestingUserId,
       action: 'password_reset',
