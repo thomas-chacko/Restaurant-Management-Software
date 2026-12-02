@@ -70,8 +70,6 @@ jobs:
     needs: [server-typecheck, server-lint]
     if: needs.changes.outputs.server == 'true'
     runs-on: ubuntu-latest
-    env:
-      NODE_ENV: production
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
