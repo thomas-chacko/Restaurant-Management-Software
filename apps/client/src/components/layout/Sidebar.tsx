@@ -21,7 +21,7 @@ import {
   Shield,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { useAuth } from "@/context/AuthContext";
+import { useAuthStore } from "@/store";
 
 interface SidebarProps {
   role: "admin" | "manager" | "kitchen" | "delivery";
@@ -143,7 +143,7 @@ export function Sidebar({ role, isOpen, onClose }: SidebarProps) {
   // Filter menu items based on user role
   const links = allMenuItems.filter(item => item.roles.includes(role));
 
-  const { logout } = useAuth();
+  const logout = useAuthStore((s) => s.logout);
 
   const handleLogout = async () => {
     await logout();

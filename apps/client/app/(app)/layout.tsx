@@ -5,7 +5,7 @@ import { Sidebar } from "@/components/layout/Sidebar";
 import { Header } from "@/components/layout/Header";
 import { AIChat } from "@/components/ai/AIChat";
 import { usePathname, useRouter } from "next/navigation";
-import { useAuth } from "@/context/AuthContext";
+import { useAuthStore } from "@/store";
 
 const pageTitles: Record<string, { title: string; description?: string }> = {
   "/dashboard": {
@@ -66,7 +66,8 @@ export default function AppLayout({
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const pathname = usePathname();
   const router = useRouter();
-  const { user, isLoading } = useAuth();
+  const user = useAuthStore((s) => s.user);
+  const isLoading = useAuthStore((s) => s.isLoading);
   const pageInfo = pageTitles[pathname] || { title: "Restaurant Management" };
 
   useEffect(() => {

@@ -4,12 +4,14 @@ import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { useAuth } from "@/context/AuthContext";
+import { useAuthStore } from "@/store";
 import { getHomeRoute } from "@/lib/roleRoutes";
 
 export default function LoginPage() {
   const router = useRouter();
-  const { user, isLoading, login } = useAuth();
+  const user = useAuthStore((s) => s.user);
+  const isLoading = useAuthStore((s) => s.isLoading);
+  const login = useAuthStore((s) => s.login);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -97,14 +99,7 @@ export default function LoginPage() {
               )}
             </Button>
           </form>
-          <div className="mt-6 space-y-2 border-t border-zinc-200 pt-6">
-            <p className="text-center text-sm text-zinc-500">Demo Accounts:</p>
-            <div className="space-y-1 text-xs text-zinc-400">
-              <p>• Manager: manager@restaurant.com</p>
-              <p>• Kitchen: kitchen@restaurant.com</p>
-              <p>• Delivery: delivery@restaurant.com</p>
-            </div>
-          </div>
+
         </CardContent>
       </Card>
     </div>
