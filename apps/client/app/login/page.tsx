@@ -1,24 +1,42 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { useAuth } from "@/context/AuthContext";
+import { getHomeRoute } from "@/lib/roleRoutes";
 
 export default function LoginPage() {
   const router = useRouter();
+  const { user, isLoading, login } = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [isLoading, setIsLoading] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  // If already authenticated, redirect to role home
+  useEffect(() => {
+    if (!isLoading && user) {
+      router.push(getHomeRoute(user.role));
+    }
+  }, [isLoading, user, router]);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    setIsLoading(true);
+    setErrorMessage(null);
+    setSubmitting(true);
 
-    // Mock login - just redirect to dashboard
-    setTimeout(() => {
-      router.push("/dashboard");
-    }, 1000);
+    try {
+      await login(email, password);
+      // login() sets user in context; the useEffect above will redirect
+    } catch (err) {
+      setErrorMessage(
+        err instanceof Error ? err.message : "Login failed. Please try again."
+      );
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -65,8 +83,11 @@ export default function LoginPage() {
                 className="w-full rounded-lg border border-zinc-200 px-3 py-2 text-sm transition-colors hover:border-zinc-300 focus:border-zinc-400 focus:outline-none"
               />
             </div>
-            <Button type="submit" className="w-full" disabled={isLoading}>
-              {isLoading ? (
+            {errorMessage && (
+              <p className="text-xs text-red-500">{errorMessage}</p>
+            )}
+            <Button type="submit" className="w-full" disabled={submitting}>
+              {submitting ? (
                 <>
                   <span className="mr-2 h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent"></span>
                   Signing in...

@@ -1,10 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Sidebar } from "@/components/layout/Sidebar";
 import { Header } from "@/components/layout/Header";
 import { AIChat } from "@/components/ai/AIChat";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
+import { useAuth } from "@/context/AuthContext";
 
 const pageTitles: Record<string, { title: string; description?: string }> = {
   "/dashboard": {
@@ -64,20 +65,44 @@ export default function AppLayout({
 }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const pathname = usePathname();
+  const router = useRouter();
+  const { user, isLoading } = useAuth();
   const pageInfo = pageTitles[pathname] || { title: "Restaurant Management" };
 
-  // TODO: Get actual user role from authentication
-  const userRole = "manager"; // Hardcoded for now
+  useEffect(() => {
+    if (!isLoading && user === null) {
+      router.push("/login");
+    }
+  }, [isLoading, user, router]);
+
+  if (isLoading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center">
+        <span className="h-10 w-10 animate-spin rounded-full border-4 border-zinc-200 border-t-zinc-900" />
+      </div>
+    );
+  }
+
+  if (!user) {
+    // Redirect is in flight — render nothing while navigation completes
+    return null;
+  }
+
+  // TODO: add waiter to Sidebar role type
+  const sidebarRole =
+    user.role === "waiter"
+      ? "manager"
+      : (user.role as "admin" | "manager" | "kitchen" | "delivery");
 
   return (
     <div className="flex h-screen overflow-hidden bg-zinc-50">
-      <Sidebar 
-        role={userRole as "admin" | "manager" | "kitchen" | "delivery"}
+      <Sidebar
+        role={sidebarRole}
         isOpen={sidebarOpen}
         onClose={() => setSidebarOpen(false)}
       />
       <div className="flex flex-1 flex-col overflow-hidden">
-        <Header 
+        <Header
           title={pageInfo.title}
           description={pageInfo.description}
           onMenuClick={() => setSidebarOpen(true)}
