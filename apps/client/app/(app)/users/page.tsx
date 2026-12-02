@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Modal, ConfirmModal } from "@/components/ui/Modal";
 import { formatDateOnly } from "@/lib/utils";
 import { toast } from "@/components/ui/Toast";
+import { Select } from "@/components/ui/Select";
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -351,23 +352,25 @@ export default function UsersPage() {
             className="w-full rounded-lg border border-zinc-200 py-2 pl-9 pr-3 text-sm transition-colors focus:border-zinc-400 focus:outline-none"
           />
         </div>
-        <select
+        <Select
           value={roleFilter}
-          onChange={(e) => setRoleFilter(e.target.value as Role | "all")}
-          className="cursor-pointer rounded-lg border border-zinc-200 px-3 py-2 text-sm transition-colors focus:border-zinc-400 focus:outline-none"
-        >
-          <option value="all">All Roles</option>
-          {ROLES.map(r => <option key={r} value={r}>{r.charAt(0).toUpperCase() + r.slice(1)}</option>)}
-        </select>
-        <select
+          onChange={(v) => setRoleFilter(v as Role | "all")}
+          options={[
+            { value: "all", label: "All Roles" },
+            ...ROLES.map(r => ({ value: r, label: r.charAt(0).toUpperCase() + r.slice(1) })),
+          ]}
+          className="sm:w-40"
+        />
+        <Select
           value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value as "all" | "active" | "inactive")}
-          className="cursor-pointer rounded-lg border border-zinc-200 px-3 py-2 text-sm transition-colors focus:border-zinc-400 focus:outline-none"
-        >
-          <option value="all">All Status</option>
-          <option value="active">Active</option>
-          <option value="inactive">Inactive</option>
-        </select>
+          onChange={(v) => setStatusFilter(v as "all" | "active" | "inactive")}
+          options={[
+            { value: "all", label: "All Status" },
+            { value: "active", label: "Active" },
+            { value: "inactive", label: "Inactive" },
+          ]}
+          className="sm:w-36"
+        />
       </div>
 
       {/* Table */}
@@ -501,11 +504,11 @@ export default function UsersPage() {
             </div>
             <div>
               <label className="mb-1 block text-xs text-zinc-500">Role</label>
-              <select value={createForm.role}
-                onChange={e => setCreateForm(f => ({ ...f, role: e.target.value as Role }))}
-                className="w-full cursor-pointer rounded-lg border border-zinc-200 px-3 py-2 text-sm focus:border-zinc-400 focus:outline-none">
-                {ROLES.map(r => <option key={r} value={r}>{r.charAt(0).toUpperCase() + r.slice(1)}</option>)}
-              </select>
+              <Select
+                value={createForm.role}
+                onChange={(v) => setCreateForm(f => ({ ...f, role: v as Role }))}
+                options={ROLES.map(r => ({ value: r, label: r.charAt(0).toUpperCase() + r.slice(1) }))}
+              />
             </div>
           </div>
           <div>
@@ -541,11 +544,11 @@ export default function UsersPage() {
           </div>
           <div>
             <label className="mb-1 block text-xs text-zinc-500">Role</label>
-            <select value={editForm.role}
-              onChange={e => setEditForm(f => ({ ...f, role: e.target.value as Role }))}
-              className="w-full cursor-pointer rounded-lg border border-zinc-200 px-3 py-2 text-sm focus:border-zinc-400 focus:outline-none">
-              {ROLES.map(r => <option key={r} value={r}>{r.charAt(0).toUpperCase() + r.slice(1)}</option>)}
-            </select>
+            <Select
+              value={editForm.role}
+              onChange={(v) => setEditForm(f => ({ ...f, role: v as Role }))}
+              options={ROLES.map(r => ({ value: r, label: r.charAt(0).toUpperCase() + r.slice(1) }))}
+            />
           </div>
           {editError && <p className="text-xs text-red-600">{editError}</p>}
           <div className="flex gap-3 pt-1">

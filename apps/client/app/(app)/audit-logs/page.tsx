@@ -5,6 +5,7 @@ import { Search, ChevronLeft, ChevronRight, Shield } from "lucide-react";
 import { useAuthStore } from "@/store/authStore";
 import { apiFetch } from "@/lib/apiClient";
 import { formatDate } from "@/lib/utils";
+import { Select } from "@/components/ui/Select";
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -208,20 +209,21 @@ export default function AuditLogsPage() {
             className="w-full rounded-lg border border-zinc-200 py-2 pl-9 pr-3 text-sm transition-colors focus:border-zinc-400 focus:outline-none"
           />
         </div>
-        <select
+        <Select
           value={actionFilter}
-          onChange={(e) => setActionFilter(e.target.value)}
-          className="cursor-pointer rounded-lg border border-zinc-200 px-3 py-2 text-sm transition-colors focus:border-zinc-400 focus:outline-none"
-        >
-          <option value="">All Actions</option>
-          <option value="staff_login">Login</option>
-          <option value="staff_logout">Logout</option>
-          <option value="user_created">User Created</option>
-          <option value="user_deactivated">User Deactivated</option>
-          <option value="user_activated">User Activated</option>
-          <option value="password_reset">Password Reset</option>
-          <option value="password_changed">Password Changed</option>
-        </select>
+          onChange={setActionFilter}
+          options={[
+            { value: "", label: "All Actions" },
+            { value: "staff_login", label: "Login" },
+            { value: "staff_logout", label: "Logout" },
+            { value: "user_created", label: "User Created" },
+            { value: "user_deactivated", label: "User Deactivated" },
+            { value: "user_activated", label: "User Activated" },
+            { value: "password_reset", label: "Password Reset" },
+            { value: "password_changed", label: "Password Changed" },
+          ]}
+          className="sm:w-52"
+        />
       </div>
 
       {/* Table */}

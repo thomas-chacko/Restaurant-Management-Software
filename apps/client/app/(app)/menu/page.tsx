@@ -15,6 +15,7 @@ import { useAuthStore } from "@/store/authStore";
 import { apiFetch } from "@/lib/apiClient";
 import { Button } from "@/components/ui/button";
 import { Modal, ConfirmModal } from "@/components/ui/Modal";
+import { Select } from "@/components/ui/Select";
 import { formatCurrency } from "@/lib/utils";
 import { toast } from "@/components/ui/Toast";
 
@@ -278,19 +279,14 @@ function ItemForm({
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div>
           <label className="mb-1 block text-xs text-zinc-500">Category</label>
-          <select
-            required
+          <Select
             value={form.categoryId}
-            onChange={(e) => onChange({ ...form, categoryId: e.target.value })}
-            className="w-full cursor-pointer rounded-lg border border-zinc-200 px-3 py-2 text-sm focus:border-zinc-400 focus:outline-none"
-          >
-            <option value="">Select category</option>
-            {categories.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
+            onChange={(v) => onChange({ ...form, categoryId: v })}
+            options={[
+              { value: "", label: "Select category" },
+              ...categories.map((c) => ({ value: c.id, label: c.name })),
+            ]}
+          />
         </div>
         <div>
           <label className="mb-1 block text-xs text-zinc-500">Price (₹)</label>
@@ -674,38 +670,35 @@ export default function MenuPage() {
             className="w-full rounded-lg border border-zinc-200 py-2 pl-9 pr-3 text-sm transition-colors focus:border-zinc-400 focus:outline-none"
           />
         </div>
-        <select
+        <Select
           value={categoryFilter}
-          onChange={(e) => setCategoryFilter(e.target.value)}
-          className="cursor-pointer rounded-lg border border-zinc-200 px-3 py-2 text-sm transition-colors focus:border-zinc-400 focus:outline-none"
-        >
-          <option value="">All Categories</option>
-          {categories.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.name}
-            </option>
-          ))}
-        </select>
-        <select
+          onChange={setCategoryFilter}
+          options={[
+            { value: "", label: "All Categories" },
+            ...categories.map((c) => ({ value: c.id, label: c.name })),
+          ]}
+          className="sm:w-44"
+        />
+        <Select
           value={vegFilter}
-          onChange={(e) => setVegFilter(e.target.value as "all" | "veg" | "nonveg")}
-          className="cursor-pointer rounded-lg border border-zinc-200 px-3 py-2 text-sm transition-colors focus:border-zinc-400 focus:outline-none"
-        >
-          <option value="all">All (Veg/Non-Veg)</option>
-          <option value="veg">Veg</option>
-          <option value="nonveg">Non-Veg</option>
-        </select>
-        <select
+          onChange={(v) => setVegFilter(v as "all" | "veg" | "nonveg")}
+          options={[
+            { value: "all", label: "All Types" },
+            { value: "veg", label: "Veg" },
+            { value: "nonveg", label: "Non-Veg" },
+          ]}
+          className="sm:w-36"
+        />
+        <Select
           value={availFilter}
-          onChange={(e) =>
-            setAvailFilter(e.target.value as "all" | "available" | "unavailable")
-          }
-          className="cursor-pointer rounded-lg border border-zinc-200 px-3 py-2 text-sm transition-colors focus:border-zinc-400 focus:outline-none"
-        >
-          <option value="all">All Availability</option>
-          <option value="available">Available</option>
-          <option value="unavailable">Unavailable</option>
-        </select>
+          onChange={(v) => setAvailFilter(v as "all" | "available" | "unavailable")}
+          options={[
+            { value: "all", label: "All Availability" },
+            { value: "available", label: "Available" },
+            { value: "unavailable", label: "Unavailable" },
+          ]}
+          className="sm:w-44"
+        />
       </div>
 
       {/* Table */}
