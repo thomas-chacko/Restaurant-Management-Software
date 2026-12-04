@@ -57,6 +57,7 @@ export const AuditService = {
             name: users.name,
             email: users.email,
             role: users.role,
+            profileImageUrl: users.profileImageUrl,
           },
         })
         .from(auditLogs)

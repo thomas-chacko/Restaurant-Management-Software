@@ -34,6 +34,18 @@ export function formatTime(date: Date | string): string {
   });
 }
 
+// First letters of up to two words, e.g. "Thomas Chacko" -> "TC"
+export function getInitials(name?: string | null): string {
+  if (!name) return "?";
+  return name
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((word) => word[0])
+    .join("")
+    .toUpperCase();
+}
+
 export function getTimeAgo(date: Date | string): string {
   const d = typeof date === "string" ? new Date(date) : date;
   const seconds = Math.floor((Date.now() - d.getTime()) / 1000);

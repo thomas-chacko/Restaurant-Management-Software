@@ -85,6 +85,18 @@ export const CategoryService = {
     if (input.displayOrder !== undefined) updateFields.displayOrder = input.displayOrder;
     if (input.isActive !== undefined) updateFields.isActive = input.isActive;
 
+    // Build changes object with old → new format
+    const changes: Record<string, { old: unknown; new: unknown }> = {};
+    if (input.name !== undefined && input.name !== existing.name) {
+      changes.name = { old: existing.name, new: input.name };
+    }
+    if (input.displayOrder !== undefined && input.displayOrder !== existing.displayOrder) {
+      changes.displayOrder = { old: existing.displayOrder, new: input.displayOrder };
+    }
+    if (input.isActive !== undefined && input.isActive !== existing.isActive) {
+      changes.isActive = { old: existing.isActive, new: input.isActive };
+    }
+
     const [updated] = await db
       .update(categories)
       .set(updateFields)
@@ -96,7 +108,7 @@ export const CategoryService = {
       action: 'category_updated',
       resourceType: 'category',
       resourceId: id,
-      metadata: { changes: input },
+      metadata: { name: existing.name, changes },
       ipAddress: ipAddress ?? null,
     });
 

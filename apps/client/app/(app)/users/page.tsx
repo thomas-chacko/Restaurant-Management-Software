@@ -9,6 +9,17 @@ import { Modal, ConfirmModal } from "@/components/ui/Modal";
 import { formatDateOnly } from "@/lib/utils";
 import { toast } from "@/components/ui/Toast";
 import { Select } from "@/components/ui/Select";
+import { Avatar } from "@/components/ui/Avatar";
+import { ProfileSections } from "@/components/profile/ProfileSections";
+import { ProfileImageField } from "@/components/profile/ProfileImageField";
+import {
+  PROFILE_FIELDS,
+  buildProfilePayload,
+  toFormValues,
+  type ProfileFieldKey,
+  type ProfileFormValues,
+  type UserProfile,
+} from "@/components/profile/profileFields";
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -22,6 +33,21 @@ interface User {
   phone: string;
   isActive: boolean;
   createdAt: string;
+  profileImageUrl?: string | null;
+}
+
+interface ProfileResponse {
+  success: boolean;
+  data: UserProfile;
+}
+
+interface EditDraft {
+  values: ProfileFormValues;
+  original: ProfileFormValues;
+  role: Role;
+  originalRole: Role;
+  imageUrl: string | null;
+  originalImageUrl: string | null;
 }
 
 interface Pagination {
@@ -66,9 +92,8 @@ function StatusBadge({ isActive }: { isActive: boolean }) {
   );
 }
 
-function getInitials(name: string) {
-  return name.trim().split(/\s+/).slice(0, 2).map(w => w[0]).join("").toUpperCase();
-}
+// Fields an admin can change in the edit modal (email is read-only)
+const ADMIN_EDITABLE_FIELDS = PROFILE_FIELDS.filter((field) => !field.readOnly);
 
 // ── Pagination Component ──────────────────────────────────────────────────────
 
@@ -153,10 +178,12 @@ export default function UsersPage() {
   const [createForm, setCreateForm] = useState({ name: "", email: "", phone: "", role: "waiter" as Role, password: "" });
 
   // Edit user modal
+  const currentUserId = useAuthStore((s) => s.user?.id);
+  const updateCurrentUser = useAuthStore((s) => s.updateUser);
   const [editUser, setEditUser] = useState<User | null>(null);
+  const [editDraft, setEditDraft] = useState<EditDraft | null>(null);
   const [editLoading, setEditLoading] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
-  const [editForm, setEditForm] = useState({ name: "", phone: "", role: "waiter" as Role });
 
   // Reset password modal
   const [resetUser, setResetUser] = useState<User | null>(null);
@@ -257,23 +284,71 @@ export default function UsersPage() {
 
   const openEdit = (user: User) => {
     setEditUser(user);
-    setEditForm({ name: user.name, phone: user.phone, role: user.role });
+    setEditDraft(null);
     setEditError(null);
     setOpenMenuId(null);
   };
 
+  const closeEdit = () => {
+    setEditUser(null);
+    setEditDraft(null);
+    setEditError(null);
+  };
+
+  // Load the full profile (including sensitive fields, admin only) when the edit modal opens
+  useEffect(() => {
+    if (!editUser || !accessToken) return;
+    let cancelled = false;
+
+    apiFetch<ProfileResponse>(`/api/users/${editUser.id}`, { accessToken })
+      .then((res) => {
+        if (cancelled) return;
+        setEditDraft({
+          values: toFormValues(res.data),
+          original: toFormValues(res.data),
+          role: res.data.role as Role,
+          originalRole: res.data.role as Role,
+          imageUrl: res.data.profileImageUrl ?? null,
+          originalImageUrl: res.data.profileImageUrl ?? null,
+        });
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) setEditError(err instanceof Error ? err.message : "Failed to load user.");
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [editUser, accessToken]);
+
+  const updateEditValue = (key: ProfileFieldKey, value: string) => {
+    setEditDraft((d) => (d ? { ...d, values: { ...d.values, [key]: value } } : d));
+  };
+
   const handleEdit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!editUser) return;
+    if (!editUser || !editDraft) return;
+
+    const payload = buildProfilePayload(editDraft.original, editDraft.values, ADMIN_EDITABLE_FIELDS);
+    if (editDraft.role !== editDraft.originalRole) payload.role = editDraft.role;
+    if (editDraft.imageUrl !== editDraft.originalImageUrl) payload.profileImageUrl = editDraft.imageUrl;
+    if (Object.keys(payload).length === 0) {
+      closeEdit();
+      return;
+    }
+
     setEditError(null);
     setEditLoading(true);
     try {
-      await apiFetch(`/api/users/${editUser.id}`, {
+      const res = await apiFetch<ProfileResponse>(`/api/users/${editUser.id}`, {
         method: "PATCH",
         accessToken,
-        body: JSON.stringify(editForm),
+        body: JSON.stringify(payload),
       });
-      setEditUser(null);
+      if (editUser.id === currentUserId) {
+        updateCurrentUser({ name: res.data.name, profileImageUrl: res.data.profileImageUrl ?? null });
+      }
+      closeEdit();
       toast.success("Staff member updated successfully.");
       await fetchUsers(page);
     } catch (err) {
@@ -431,9 +506,7 @@ export default function UsersPage() {
                   <tr key={user.id} className="hover:bg-zinc-50">
                     <td className="px-5 py-3.5">
                       <div className="flex items-center gap-3">
-                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-zinc-900 text-xs font-semibold text-white">
-                          {getInitials(user.name)}
-                        </div>
+                        <Avatar name={user.name} imageUrl={user.profileImageUrl} className="h-9 w-9" />
                         <div>
                           <p className="font-medium text-zinc-900">{user.name}</p>
                           <p className="text-xs text-zinc-400">{user.email}</p>
@@ -466,9 +539,7 @@ export default function UsersPage() {
               {users.map((user, index) => (
                 <div key={user.id} className="flex items-start justify-between px-4 py-4">
                   <div className="flex items-start gap-3">
-                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-zinc-900 text-xs font-semibold text-white">
-                      {getInitials(user.name)}
-                    </div>
+                    <Avatar name={user.name} imageUrl={user.profileImageUrl} className="h-9 w-9" />
                     <div className="space-y-1">
                       <p className="font-medium text-zinc-900">{user.name}</p>
                       <p className="text-xs text-zinc-400">{user.email}</p>
@@ -545,36 +616,63 @@ export default function UsersPage() {
       </Modal>
 
       {/* ── Edit User Modal ────────────────────────────────────────────────── */}
-      <Modal open={!!editUser} onClose={() => setEditUser(null)} title="Edit Staff Member" description={editUser?.email}>
-        <form onSubmit={handleEdit} className="space-y-3">
-          <div>
-            <label className="mb-1 block text-xs text-zinc-500">Full Name</label>
-            <input type="text" required value={editForm.name}
-              onChange={e => setEditForm(f => ({ ...f, name: e.target.value }))}
-              className="w-full rounded-lg border border-zinc-200 px-3 py-2 text-sm focus:border-zinc-400 focus:outline-none" />
+      <Modal open={!!editUser} onClose={closeEdit} title="Edit Staff Member" description={editUser?.email} className="max-w-2xl">
+        {editDraft ? (
+          <form onSubmit={handleEdit} className="space-y-4">
+            <div className="max-h-[65vh] space-y-4 overflow-y-auto pr-1">
+              <div className="rounded-xl border border-zinc-200 bg-white p-5 shadow-sm">
+                <h3 className="mb-4 text-sm font-semibold text-zinc-900">Profile Photo</h3>
+                <ProfileImageField
+                  name={editDraft.values.name}
+                  imageUrl={editDraft.imageUrl}
+                  accessToken={accessToken}
+                  editing
+                  disabled={editLoading}
+                  onChange={(url) => setEditDraft((d) => (d ? { ...d, imageUrl: url } : d))}
+                />
+              </div>
+
+              <div className="rounded-xl border border-zinc-200 bg-white p-5 shadow-sm">
+                <h3 className="mb-4 text-sm font-semibold text-zinc-900">Account</h3>
+                <label className="mb-1 block text-xs text-zinc-500">Role</label>
+                <Select
+                  value={editDraft.role}
+                  onChange={(v) => setEditDraft((d) => (d ? { ...d, role: v as Role } : d))}
+                  options={ROLES.map((r) => ({ value: r, label: r.charAt(0).toUpperCase() + r.slice(1) }))}
+                  disabled={editLoading}
+                />
+              </div>
+
+              <ProfileSections
+                fields={PROFILE_FIELDS}
+                values={editDraft.values}
+                editing
+                isEditable={(field) => !field.readOnly}
+                onChange={updateEditValue}
+                disabled={editLoading}
+              />
+            </div>
+
+            {editError && <p className="text-xs text-red-600">{editError}</p>}
+            <div className="flex gap-3 pt-1">
+              <Button type="button" variant="outline" className="flex-1" onClick={closeEdit} disabled={editLoading}>Cancel</Button>
+              <Button type="submit" className="flex-1" disabled={editLoading}>
+                {editLoading ? <span className="flex items-center gap-2"><span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white border-t-transparent" />Saving...</span> : "Save Changes"}
+              </Button>
+            </div>
+          </form>
+        ) : editError ? (
+          <div className="space-y-4">
+            <p className="text-sm text-red-600">{editError}</p>
+            <Button type="button" variant="outline" className="w-full" onClick={closeEdit}>Close</Button>
           </div>
-          <div>
-            <label className="mb-1 block text-xs text-zinc-500">Phone</label>
-            <input type="text" required value={editForm.phone}
-              onChange={e => setEditForm(f => ({ ...f, phone: e.target.value }))}
-              className="w-full rounded-lg border border-zinc-200 px-3 py-2 text-sm focus:border-zinc-400 focus:outline-none" />
+        ) : (
+          <div className="space-y-4" aria-busy="true">
+            {[...Array(3)].map((_, i) => (
+              <div key={i} className="h-40 animate-pulse rounded-xl bg-zinc-100" />
+            ))}
           </div>
-          <div>
-            <label className="mb-1 block text-xs text-zinc-500">Role</label>
-            <Select
-              value={editForm.role}
-              onChange={(v) => setEditForm(f => ({ ...f, role: v as Role }))}
-              options={ROLES.map(r => ({ value: r, label: r.charAt(0).toUpperCase() + r.slice(1) }))}
-            />
-          </div>
-          {editError && <p className="text-xs text-red-600">{editError}</p>}
-          <div className="flex gap-3 pt-1">
-            <Button type="button" variant="outline" className="flex-1" onClick={() => setEditUser(null)} disabled={editLoading}>Cancel</Button>
-            <Button type="submit" className="flex-1" disabled={editLoading}>
-              {editLoading ? <span className="flex items-center gap-2"><span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white border-t-transparent" />Saving...</span> : "Save Changes"}
-            </Button>
-          </div>
-        </form>
+        )}
       </Modal>
 
       {/* ── Reset Password Modal ───────────────────────────────────────────── */}

@@ -3,6 +3,15 @@ import { eq, and, count, ilike, or } from 'drizzle-orm';
 import { db } from '../db';
 import { users, sessions, auditLogs } from '../models';
 import { NotFoundError, ConflictError, BadRequestError } from '../utils/errors';
+import {
+  PROFILE_COLUMNS,
+  LIST_COLUMNS,
+  REDACTED_VALUE,
+  isSensitiveProfileField,
+  toVisibleProfile,
+  type ProfileRecord,
+} from '../utils/user-fields';
+import { type UpdateUserInput, type UpdateProfileInput } from '../schemas/user.schema';
 import { type Role } from '../constants';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
@@ -13,12 +22,6 @@ export interface CreateUserInput {
   name: string;
   role: Role;
   phone: string;
-}
-
-export interface UpdateUserInput {
-  name?: string;
-  phone?: string;
-  role?: Role;
 }
 
 export interface ListUsersFilters {
@@ -39,18 +42,6 @@ export interface PaginatedResult<T> {
   };
 }
 
-// Selected user columns — passwordHash is never included
-const userColumns = {
-  id: users.id,
-  email: users.email,
-  name: users.name,
-  role: users.role,
-  phone: users.phone,
-  isActive: users.isActive,
-  createdAt: users.createdAt,
-  updatedAt: users.updatedAt,
-} as const;
-
 async function hashPassword(password: string): Promise<string> {
   return argon2.hash(password, {
     type: argon2.argon2id,
@@ -61,6 +52,61 @@ async function hashPassword(password: string): Promise<string> {
 }
 
 // ─── User Service ─────────────────────────────────────────────────────────────
+
+interface ProfileUpdateOptions {
+  action: 'user_updated' | 'profile_updated';
+  requestingUserId: string;
+  ipAddress?: string;
+}
+
+// Shared update path for admin and self-service edits.
+// Audit entries keep old and new values. Sensitive values are redacted.
+async function applyProfileUpdate(
+  targetId: string,
+  input: UpdateUserInput | UpdateProfileInput,
+  options: ProfileUpdateOptions,
+): Promise<ProfileRecord> {
+  const existing = await db.query.users.findFirst({
+    where: eq(users.id, targetId),
+  });
+  if (!existing) throw new NotFoundError('User not found');
+
+  const updateFields: Record<string, unknown> = { updatedAt: new Date() };
+  const changes: Record<string, { old: unknown; new: unknown }> = {};
+
+  for (const [field, value] of Object.entries(input)) {
+    if (value === undefined) continue;
+    const before = existing[field as keyof typeof existing];
+    if (before === value) continue;
+
+    updateFields[field] = value;
+    const sensitive = isSensitiveProfileField(field);
+    changes[field] = {
+      old: sensitive ? REDACTED_VALUE : before,
+      new: sensitive ? REDACTED_VALUE : value,
+    };
+  }
+
+  const [updated] = await db
+    .update(users)
+    .set(updateFields as Partial<typeof users.$inferInsert>)
+    .where(eq(users.id, targetId))
+    .returning(PROFILE_COLUMNS);
+
+  // Only log when something actually changed
+  if (Object.keys(changes).length > 0) {
+    await db.insert(auditLogs).values({
+      userId: options.requestingUserId,
+      action: options.action,
+      resourceType: 'user',
+      resourceId: targetId,
+      metadata: { targetEmail: existing.email, targetName: existing.name, changes },
+      ipAddress: options.ipAddress ?? null,
+    });
+  }
+
+  return updated;
+}
 
 export const UserService = {
   async listUsers(filters: ListUsersFilters) {
@@ -86,7 +132,7 @@ export const UserService = {
     const where = conditions.length > 0 ? and(...conditions) : undefined;
 
     const [rows, [{ total }]] = await Promise.all([
-      db.select(userColumns).from(users).where(where).limit(limit).offset(offset),
+      db.select(LIST_COLUMNS).from(users).where(where).limit(limit).offset(offset),
       db.select({ total: count() }).from(users).where(where),
     ]);
 
@@ -101,14 +147,26 @@ export const UserService = {
     };
   },
 
+  // Full profile for admins (used by the users page edit modal)
   async getUserById(id: string) {
     const [user] = await db
-      .select(userColumns)
+      .select(PROFILE_COLUMNS)
       .from(users)
       .where(eq(users.id, id))
       .limit(1);
     if (!user) throw new NotFoundError('User not found');
     return user;
+  },
+
+  // Own profile. Sensitive fields are removed unless the viewer may read them.
+  async getOwnProfile(userId: string) {
+    const [profile] = await db
+      .select(PROFILE_COLUMNS)
+      .from(users)
+      .where(eq(users.id, userId))
+      .limit(1);
+    if (!profile) throw new NotFoundError('User not found');
+    return toVisibleProfile(profile);
   },
 
   async createUser(
@@ -130,7 +188,7 @@ export const UserService = {
         role: input.role,
         phone: input.phone,
       })
-      .returning(userColumns);
+      .returning(LIST_COLUMNS);
     await db.insert(auditLogs).values({
       userId: requestingUserId,
       action: 'user_created',
@@ -142,23 +200,23 @@ export const UserService = {
     return newUser;
   },
 
-  async updateUser(id: string, input: UpdateUserInput) {
-    const existing = await db.query.users.findFirst({
-      where: eq(users.id, id),
+  // Admin update of any user (all profile, employment, bank and role fields)
+  async updateUser(id: string, input: UpdateUserInput, requestingUserId: string, ipAddress?: string) {
+    return applyProfileUpdate(id, input, {
+      action: 'user_updated',
+      requestingUserId,
+      ipAddress,
     });
-    if (!existing) throw new NotFoundError('User not found');
-    const updateFields: Partial<typeof users.$inferInsert> = {
-      updatedAt: new Date(),
-    };
-    if (input.name !== undefined) updateFields.name = input.name;
-    if (input.phone !== undefined) updateFields.phone = input.phone;
-    if (input.role !== undefined) updateFields.role = input.role;
-    const [updated] = await db
-      .update(users)
-      .set(updateFields)
-      .where(eq(users.id, id))
-      .returning(userColumns);
-    return updated;
+  },
+
+  // Self-service profile update. The schema already blocks admin-only fields.
+  async updateOwnProfile(userId: string, input: UpdateProfileInput, ipAddress?: string) {
+    const updated = await applyProfileUpdate(userId, input, {
+      action: 'profile_updated',
+      requestingUserId: userId,
+      ipAddress,
+    });
+    return toVisibleProfile(updated);
   },
 
   async deactivateUser(

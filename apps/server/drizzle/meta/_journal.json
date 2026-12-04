@@ -29,6 +29,20 @@
       "when": 1796188384236,
       "tag": "0003_huge_spiral",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796377958309,
+      "tag": "0004_right_firestar",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796378106709,
+      "tag": "0005_married_bloodstrike",
+      "breakpoints": true
     }
   ]
 }

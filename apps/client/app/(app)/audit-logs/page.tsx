@@ -1,11 +1,12 @@
 "use client";
 
 import { useEffect, useState, useCallback, useRef } from "react";
-import { Search, ChevronLeft, ChevronRight, Shield } from "lucide-react";
+import { Search, ChevronLeft, ChevronRight, Shield, ArrowRight } from "lucide-react";
 import { useAuthStore } from "@/store/authStore";
 import { apiFetch } from "@/lib/apiClient";
 import { formatDate } from "@/lib/utils";
 import { Select } from "@/components/ui/Select";
+import { Avatar } from "@/components/ui/Avatar";
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -14,6 +15,7 @@ interface AuditUser {
   name: string;
   email: string;
   role: string;
+  profileImageUrl?: string | null;
 }
 
 interface AuditLog {
@@ -64,21 +66,63 @@ function ActionBadge({ action }: { action: string }) {
   );
 }
 
-function getInitials(name: string) {
-  return name.trim().split(/\s+/).slice(0, 2).map(w => w[0]).join("").toUpperCase();
-}
-
 function formatLocalDate(iso: string) {
   return formatDate(iso);
 }
 
+function formatMetadataValue(key: string, value: unknown): string {
+  // Handle price fields - convert from paise to rupees
+  if (key === 'price' && typeof value === 'number') {
+    return `₹${(value / 100).toFixed(2)}`;
+  }
+  
+  // Handle booleans
+  if (typeof value === 'boolean') {
+    return value ? 'Yes' : 'No';
+  }
+  
+  // Handle objects - stringify them
+  if (typeof value === 'object' && value !== null) {
+    return JSON.stringify(value);
+  }
+  
+  return String(value);
+}
+
 function MetadataPreview({ metadata }: { metadata: Record<string, unknown> | null }) {
   if (!metadata || Object.keys(metadata).length === 0) return <span className="text-zinc-300">—</span>;
-  const entries = Object.entries(metadata).slice(0, 2);
+  
+  const entries = Object.entries(metadata);
+  
   return (
-    <span className="text-xs text-zinc-400">
-      {entries.map(([k, v]) => `${k}: ${String(v)}`).join(", ")}
-    </span>
+    <div className="space-y-1">
+      {entries.map(([k, v]) => {
+        // Check if this is a "changes" object with old/new values
+        if (k === 'changes' && typeof v === 'object' && v !== null) {
+          const changes = v as Record<string, { old: unknown; new: unknown }>;
+          return (
+            <div key={k} className="space-y-0.5">
+              {Object.entries(changes).map(([field, change]) => (
+                <div key={field} className="flex items-center gap-1.5 text-xs">
+                  <span className="font-medium text-zinc-600">{field}:</span>
+                  <span className="text-red-600">{formatMetadataValue(field, change.old)}</span>
+                  <ArrowRight className="h-3 w-3 text-zinc-400" />
+                  <span className="text-green-600">{formatMetadataValue(field, change.new)}</span>
+                </div>
+              ))}
+            </div>
+          );
+        }
+        
+        // Regular field
+        return (
+          <div key={k} className="text-xs text-zinc-500">
+            <span className="font-medium text-zinc-600">{k}:</span>{' '}
+            <span className="text-zinc-500">{formatMetadataValue(k, v)}</span>
+          </div>
+        );
+      })}
+    </div>
   );
 }
 
@@ -285,9 +329,7 @@ export default function AuditLogsPage() {
                   <tr key={log.id} className="hover:bg-zinc-50">
                     <td className="px-5 py-3.5">
                       <div className="flex items-center gap-3">
-                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-zinc-900 text-xs font-semibold text-white">
-                          {getInitials(log.user.name)}
-                        </div>
+                        <Avatar name={log.user.name} imageUrl={log.user.profileImageUrl} className="h-8 w-8" />
                         <div>
                           <p className="font-medium text-zinc-900">{log.user.name}</p>
                           <p className="text-xs capitalize text-zinc-400">{log.user.role}</p>
@@ -300,7 +342,7 @@ export default function AuditLogsPage() {
                     <td className="px-5 py-3.5 text-xs text-zinc-500 capitalize">
                       {log.resourceType ?? "—"}
                     </td>
-                    <td className="px-5 py-3.5 max-w-xs">
+                    <td className="px-5 py-3.5 max-w-sm">
                       <MetadataPreview metadata={log.metadata} />
                     </td>
                     <td className="px-5 py-3.5 font-mono text-xs text-zinc-400">
@@ -320,9 +362,7 @@ export default function AuditLogsPage() {
                 <div key={log.id} className="px-4 py-4">
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex items-start gap-3">
-                      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-zinc-900 text-xs font-semibold text-white">
-                        {getInitials(log.user.name)}
-                      </div>
+                      <Avatar name={log.user.name} imageUrl={log.user.profileImageUrl} className="h-8 w-8" />
                       <div className="space-y-1">
                         <p className="text-sm font-medium text-zinc-900">{log.user.name}</p>
                         <ActionBadge action={log.action} />

@@ -157,7 +157,7 @@ router.post(
  * @swagger
  * /api/users/{id}:
  *   patch:
- *     summary: Update a user's name, phone, or role
+ *     summary: Update a user's profile, employment, bank, or role (admin only)
  *     tags: [Users]
  *     security:
  *       - bearerAuth: []
@@ -195,7 +195,12 @@ router.patch(
   validate(updateUserSchema),
   async (req: Request<{ id: string }>, res: Response, next: NextFunction) => {
     try {
-      const data = await UserService.updateUser(req.params.id, req.body);
+      const data = await UserService.updateUser(
+        req.params.id,
+        req.body,
+        req.user!.id,
+        getClientIp(req) ?? undefined,
+      );
       res.status(200).json({ success: true, data });
     } catch (err) {
       next(err);

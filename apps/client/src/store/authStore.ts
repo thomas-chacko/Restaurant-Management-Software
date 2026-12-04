@@ -7,6 +7,7 @@ export interface AuthUser {
   name: string;
   email: string;
   role: "admin" | "manager" | "waiter" | "kitchen" | "delivery";
+  profileImageUrl?: string | null;
 }
 
 interface LoginResponse {
@@ -32,6 +33,7 @@ interface AuthState {
   login: (email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
   restoreSession: () => Promise<void>;
+  updateUser: (partial: Partial<AuthUser>) => void;
 }
 
 export const useAuthStore = create<AuthState>((set, get) => ({
@@ -79,6 +81,12 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
     const data = (await response.json()) as LoginResponse;
     set({ user: data.data.user, accessToken: data.data.accessToken });
+  },
+
+  updateUser: (partial) => {
+    const current = get().user;
+    if (!current) return;
+    set({ user: { ...current, ...partial } });
   },
 
   logout: async () => {
