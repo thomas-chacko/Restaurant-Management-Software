@@ -16,6 +16,10 @@ import uploadRouter from './routes/upload.routes';
 
 const app = express();
 
+// Trust proxy - required to get real client IP when behind reverse proxy
+// In production (Nginx, Cloudflare, Vercel, etc.), the proxy sets X-Forwarded-For
+app.set('trust proxy', true);
+
 // 1. Helmet - secure HTTP headers
 // Skip CSP for Swagger UI route in development (Swagger needs inline scripts)
 app.use((req, res, next) => {

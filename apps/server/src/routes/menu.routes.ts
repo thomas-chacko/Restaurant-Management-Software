@@ -3,6 +3,7 @@ import { authenticate, authorize } from '../middleware';
 import { validate } from '../middleware/validate.middleware';
 import { createMenuItemSchema, updateMenuItemSchema } from '../schemas/menu.schema';
 import { MenuService } from '../services/menu.service';
+import { getClientIp } from '../utils';
 
 const router = Router();
 
@@ -159,7 +160,7 @@ router.post(
   validate(createMenuItemSchema),
   async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const data = await MenuService.createMenuItem(req.body, req.user!.id, req.ip);
+      const data = await MenuService.createMenuItem(req.body, req.user!.id, getClientIp(req) ?? undefined);
       res.status(201).json({ success: true, data });
     } catch (err) {
       next(err);
@@ -194,7 +195,7 @@ router.patch(
   authorize(['admin', 'manager']),
   async (req: Request<{ id: string }>, res: Response, next: NextFunction) => {
     try {
-      const data = await MenuService.toggleAvailability(req.params.id, req.user!.id, req.ip);
+      const data = await MenuService.toggleAvailability(req.params.id, req.user!.id, getClientIp(req) ?? undefined);
       res.status(200).json({ success: true, data });
     } catch (err) {
       next(err);
@@ -257,7 +258,7 @@ router.patch(
         req.params.id,
         req.body,
         req.user!.id,
-        req.ip,
+        getClientIp(req) ?? undefined,
       );
       res.status(200).json({ success: true, data });
     } catch (err) {
@@ -293,7 +294,7 @@ router.delete(
   authorize(['admin']),
   async (req: Request<{ id: string }>, res: Response, next: NextFunction) => {
     try {
-      const result = await MenuService.deleteMenuItem(req.params.id, req.user!.id, req.ip);
+      const result = await MenuService.deleteMenuItem(req.params.id, req.user!.id, getClientIp(req) ?? undefined);
       res.status(200).json({
         success: true,
         message: result.softDeleted

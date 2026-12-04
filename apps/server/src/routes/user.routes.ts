@@ -4,6 +4,7 @@ import { validate } from '../middleware/validate.middleware';
 import { createUserSchema, updateUserSchema, resetPasswordSchema } from '../schemas';
 import { UserService } from '../services/user.service';
 import { type Role } from '../constants';
+import { getClientIp } from '../utils';
 
 const router = Router();
 
@@ -143,7 +144,7 @@ router.post(
       const data = await UserService.createUser(
         req.body,
         req.user!.id,
-        req.ip,
+        getClientIp(req) ?? undefined,
       );
       res.status(201).json({ success: true, data });
     } catch (err) {
@@ -231,7 +232,7 @@ router.patch(
   authorize(['admin']),
   async (req: Request<{ id: string }>, res: Response, next: NextFunction) => {
     try {
-      await UserService.deactivateUser(req.params.id, req.user!.id, req.ip);
+      await UserService.deactivateUser(req.params.id, req.user!.id, getClientIp(req) ?? undefined);
       res.status(200).json({ success: true, message: 'User deactivated successfully' });
     } catch (err) {
       next(err);
@@ -266,7 +267,7 @@ router.patch(
   authorize(['admin']),
   async (req: Request<{ id: string }>, res: Response, next: NextFunction) => {
     try {
-      await UserService.activateUser(req.params.id, req.user!.id, req.ip);
+      await UserService.activateUser(req.params.id, req.user!.id, getClientIp(req) ?? undefined);
       res.status(200).json({ success: true, message: 'User activated successfully' });
     } catch (err) {
       next(err);
@@ -317,7 +318,7 @@ router.post(
         req.params.id,
         req.body.newPassword,
         req.user!.id,
-        req.ip,
+        getClientIp(req) ?? undefined,
       );
       res.status(200).json({ success: true, message: 'Password reset successfully' });
     } catch (err) {

@@ -4,6 +4,7 @@ import { authenticate, authRateLimit } from '../middleware';
 import { validate } from '../middleware/validate.middleware';
 import { loginSchema, createUserSchema, changePasswordSchema } from '../schemas';
 import { UnauthorizedError } from '../utils/errors';
+import { getClientIp } from '../utils';
 
 const router = Router();
 
@@ -115,7 +116,7 @@ router.post(
   validate(loginSchema),
   async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const result = await AuthService.login(req.body, req.ip);
+      const result = await AuthService.login(req.body, getClientIp(req) ?? undefined);
       // Refresh token → httpOnly cookie (JS can't read it)
       res.cookie(REFRESH_COOKIE, result.tokens.refreshToken, COOKIE_OPTIONS);
       // Access token → JSON body (client stores in memory)
@@ -192,7 +193,7 @@ router.post(
       const refreshToken = req.cookies?.[REFRESH_COOKIE];
 
       if (refreshToken) {
-        await AuthService.logout(refreshToken, req.user!.id, req.ip);
+        await AuthService.logout(refreshToken, req.user!.id, getClientIp(req) ?? undefined);
       }
 
       // Clear the cookie
@@ -265,7 +266,7 @@ router.post(
         req.user!.id,
         req.body.oldPassword,
         req.body.newPassword,
-        req.ip
+        getClientIp(req) ?? undefined
       );
       // Clear refresh token cookie — force re-login after password change
       res.clearCookie(REFRESH_COOKIE, { path: '/api/auth' });
