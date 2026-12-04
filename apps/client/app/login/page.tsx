@@ -34,7 +34,11 @@ export default function LoginPage() {
       // login() sets user in context; the useEffect above will redirect
     } catch (err) {
       setErrorMessage(
-        err instanceof Error ? err.message : "Login failed. Please try again."
+        err instanceof Error
+          ? err.message.includes("fetch")
+            ? "Cannot connect to server. Please try again."
+            : err.message
+          : "Login failed. Please try again."
       );
     } finally {
       setSubmitting(false);

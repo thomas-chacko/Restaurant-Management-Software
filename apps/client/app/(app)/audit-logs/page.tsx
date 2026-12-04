@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import { Search, ChevronLeft, ChevronRight, Shield } from "lucide-react";
 import { useAuthStore } from "@/store/authStore";
 import { apiFetch } from "@/lib/apiClient";
@@ -150,6 +150,9 @@ export default function AuditLogsPage() {
   const [actionFilter, setActionFilter] = useState("");
   const [page, setPage] = useState(1);
 
+  const isMounted = useRef(false);
+  const fetchingRef = useRef(false);
+
   const fetchLogs = useCallback(async (currentPage = 1) => {
     setLoading(true);
     setError(null);
@@ -170,14 +173,29 @@ export default function AuditLogsPage() {
     }
   }, [accessToken, actionFilter, search]);
 
+  // Initial fetch and page changes
   useEffect(() => {
-    setPage(1); // eslint-disable-line react-hooks/set-state-in-effect
-  }, [actionFilter]);
-
-  useEffect(() => {
-    if (accessToken) fetchLogs(page); // eslint-disable-line react-hooks/set-state-in-effect
+    if (!accessToken) return;
+    if (fetchingRef.current) return; // Skip if already fetching
+    
+    fetchingRef.current = true;
+    fetchLogs(page).finally(() => {
+      fetchingRef.current = false;
+    });
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [accessToken, page, actionFilter]);
+  }, [accessToken, page]);
+
+  // Filter changes — reset page and fetch, but skip on initial mount
+  useEffect(() => {
+    if (!accessToken) return;
+    if (!isMounted.current) {
+      isMounted.current = true;
+      return;
+    }
+    setPage(1);
+    fetchLogs(1);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [actionFilter]);
 
   // Search debounce
   useEffect(() => {

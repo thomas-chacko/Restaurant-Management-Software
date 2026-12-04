@@ -495,15 +495,30 @@ export default function MenuPage() {
     [accessToken, search, categoryFilter, vegFilter, availFilter]
   );
 
-  // Reset page when filters change
-  useEffect(() => {
-    setPage(1); // eslint-disable-line react-hooks/set-state-in-effect
-  }, [categoryFilter, vegFilter, availFilter]);
+  // Track if this is the initial mount to avoid double-fetch
+  const isMounted = useRef(false);
+  const fetchingRef = useRef(false);
 
+  // Initial fetch and page changes
   useEffect(() => {
-    if (accessToken) fetchItems(page); // eslint-disable-line react-hooks/set-state-in-effect
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [accessToken, page, categoryFilter, vegFilter, availFilter]);
+    if (!accessToken) return;
+    if (fetchingRef.current) return; // Skip if already fetching
+    
+    fetchingRef.current = true;
+    fetchItems(page).finally(() => {
+      fetchingRef.current = false;
+    });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [accessToken, page]);
+
+  // Filter changes — reset page and fetch, but skip on initial mount
+  useEffect(() => {
+    if (!accessToken) return;
+    if (!isMounted.current) { isMounted.current = true; return; }
+    setPage(1);
+    fetchItems(1);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [categoryFilter, vegFilter, availFilter]);
 
   // Search debounce
   useEffect(() => {

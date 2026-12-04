@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import { Plus, Search, MoreVertical, ShieldCheck, UserX, UserCheck, KeyRound, ChevronLeft, ChevronRight } from "lucide-react";
 import { useAuthStore } from "@/store/authStore";
 import { apiFetch } from "@/lib/apiClient";
@@ -140,6 +140,9 @@ export default function UsersPage() {
   const [statusFilter, setStatusFilter] = useState<"all" | "active" | "inactive">("all");
   const [page, setPage] = useState(1);
 
+  const isMounted = useRef(false);
+  const fetchingRef = useRef(false);
+
   // Dropdown menu
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
 
@@ -188,15 +191,29 @@ export default function UsersPage() {
     }
   }, [accessToken, roleFilter, statusFilter, search]);
 
-  // Reset to page 1 when filters change
+  // Initial fetch and page changes
   useEffect(() => {
-    setPage(1); // eslint-disable-line react-hooks/set-state-in-effect
-  }, [roleFilter, statusFilter]);
-
-  useEffect(() => {
-    if (accessToken) fetchUsers(page); // eslint-disable-line react-hooks/set-state-in-effect
+    if (!accessToken) return;
+    if (fetchingRef.current) return; // Skip if already fetching
+    
+    fetchingRef.current = true;
+    fetchUsers(page).finally(() => {
+      fetchingRef.current = false;
+    });
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [accessToken, page, roleFilter, statusFilter]);
+  }, [accessToken, page]);
+
+  // Filter changes — reset page and fetch, but skip on initial mount
+  useEffect(() => {
+    if (!accessToken) return;
+    if (!isMounted.current) {
+      isMounted.current = true;
+      return;
+    }
+    setPage(1);
+    fetchUsers(1);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [roleFilter, statusFilter]);
 
   // Search with debounce
   useEffect(() => {

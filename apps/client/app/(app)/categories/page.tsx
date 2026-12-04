@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import { Plus, Grid3x3, Pencil, Trash2 } from "lucide-react";
 import { useAuthStore } from "@/store/authStore";
 import { apiFetch } from "@/lib/apiClient";
@@ -47,6 +47,8 @@ export default function CategoriesPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  const fetchingRef = useRef(false);
+
   // Create modal
   const [createOpen, setCreateOpen] = useState(false);
   const [createLoading, setCreateLoading] = useState(false);
@@ -69,19 +71,27 @@ export default function CategoriesPage() {
   const fetchCategories = useCallback(async () => {
     setLoading(true);
     setError(null);
+    let cancelled = false;
     try {
       const res = await apiFetch<CategoriesResponse>("/api/categories/all", { accessToken });
-      setCategories(res.data);
+      if (!cancelled) setCategories(res.data);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load categories.");
+      if (!cancelled) setError(err instanceof Error ? err.message : "Failed to load categories.");
     } finally {
-      setLoading(false);
+      if (!cancelled) setLoading(false);
     }
+    return () => { cancelled = true; };
   }, [accessToken]);
 
   useEffect(() => {
-    if (accessToken) fetchCategories(); // eslint-disable-line react-hooks/set-state-in-effect
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (!accessToken) return;
+    if (fetchingRef.current) return; // Skip if already fetching
+    
+    fetchingRef.current = true;
+    fetchCategories().finally(() => {
+      fetchingRef.current = false;
+    });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [accessToken]);
 
   // ── Actions ────────────────────────────────────────────────────────────────
