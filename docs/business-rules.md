@@ -360,6 +360,14 @@ audit_logs (
 )
 ```
 
+### Staff Profile Editing
+
+- **Self-edit** (`PATCH /api/auth/me`): staff can change their name, phone, date of birth, gender, marital status, blood group, address, city, state, PIN code, emergency contact, and profile photo.
+- **Admin-only fields**: email is read-only. Role, salary, identity documents (Aadhar, PAN), and bank details can be changed only by an admin (`PATCH /api/users/:id`). Admins can also change any self-editable field for a staff member.
+- **Sensitive fields** (Aadhar, bank account number): redacted in API responses for non-admin users and masked in the UI (last 4 digits only).
+- **Profile photo**: uploaded through signed Cloudinary uploads. Only Cloudinary URLs under the configured cloud name are stored. The UI falls back to initials when no photo is set.
+- **Audit**: a change writes one audit log entry only when a value actually changes. Self-edits use `profile_updated`, admin edits use `user_updated`. Sensitive values are stored as `[redacted]` in the audit `changes`.
+
 ### Data Retention
 
 - Keep personal data only as long as needed for business operations

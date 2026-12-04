@@ -13,6 +13,7 @@ import {
 } from '../utils/errors';
 import { type AuthUser } from '../types';
 import { type Role } from '../constants';
+import { UserService } from './user.service';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -35,9 +36,12 @@ export interface AuthTokens {
 }
 
 export interface AuthResponse {
-  user: AuthUser;
+  user: SessionUser;
   tokens: AuthTokens;
 }
+
+// User shape returned to the client. The JWT only carries AuthUser.
+export type SessionUser = AuthUser & { profileImageUrl: string | null };
 
 // ─── Token Helpers ───────────────────────────────────────────────────────────
 
@@ -102,6 +106,7 @@ export const AuthService = {
       email: users.email,
       name: users.name,
       role: users.role,
+      profileImageUrl: users.profileImageUrl,
     });
 
     const accessToken = generateAccessToken(newUser);
@@ -163,11 +168,14 @@ export const AuthService = {
       ipAddress: ipAddress ?? null,
     });
 
-    return { user: authUser, tokens: { accessToken, refreshToken } };
+    return {
+      user: { ...authUser, profileImageUrl: user.profileImageUrl ?? null },
+      tokens: { accessToken, refreshToken },
+    };
   },
 
   // Refresh access token using refresh token
-  async refresh(refreshToken: string): Promise<AuthTokens & { user: AuthUser }> {
+  async refresh(refreshToken: string): Promise<AuthTokens & { user: SessionUser }> {
     const refreshTokenHash = await hashRefreshToken(refreshToken);
 
     // Find valid session
@@ -183,7 +191,7 @@ export const AuthService = {
     // Get user
     const user = await db.query.users.findFirst({
       where: eq(users.id, session.userId),
-      columns: { id: true, email: true, name: true, role: true, isActive: true },
+      columns: { id: true, email: true, name: true, role: true, isActive: true, profileImageUrl: true },
     });
 
     if (!user || !user.isActive) throw new UnauthorizedError('Account not found or deactivated');
@@ -215,7 +223,7 @@ export const AuthService = {
 
     const accessToken = generateAccessToken(authUser);
 
-    return { accessToken, refreshToken: newRefreshToken, user: authUser };
+    return { accessToken, refreshToken: newRefreshToken, user: { ...authUser, profileImageUrl: user.profileImageUrl ?? null } };
   },
 
   // Logout - delete session
@@ -234,15 +242,9 @@ export const AuthService = {
     }
   },
 
-  // Get current user info
-  async getMe(userId: string): Promise<AuthUser> {
-    const user = await db.query.users.findFirst({
-      where: eq(users.id, userId),
-      columns: { id: true, email: true, name: true, role: true },
-    });
-
-    if (!user) throw new NotFoundError('User not found');
-    return user;
+  // Get current user's full profile (sensitive fields hidden unless the role may read them)
+  async getMe(userId: string) {
+    return UserService.getOwnProfile(userId);
   },
 
   // Change password

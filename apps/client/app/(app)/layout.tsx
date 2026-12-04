@@ -12,6 +12,10 @@ const pageTitles: Record<string, { title: string; description?: string }> = {
     title: "Dashboard",
     description: "Welcome back, here's what's happening today",
   },
+  "/profile": {
+    title: "Profile",
+    description: "View and manage your profile information",
+  },
   "/orders": {
     title: "Orders",
     description: "Manage and track all orders",

@@ -1,8 +1,9 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import { AuthService } from '../services/auth.service';
+import { UserService } from '../services/user.service';
 import { authenticate, authRateLimit } from '../middleware';
 import { validate } from '../middleware/validate.middleware';
-import { loginSchema, createUserSchema, changePasswordSchema } from '../schemas';
+import { loginSchema, createUserSchema, changePasswordSchema, updateProfileSchema } from '../schemas';
 import { UnauthorizedError } from '../utils/errors';
 import { getClientIp } from '../utils';
 
@@ -209,13 +210,13 @@ router.post(
  * @swagger
  * /api/auth/me:
  *   get:
- *     summary: Get current logged-in user info
+ *     summary: Get current logged-in user's full profile (sensitive fields only for admins)
  *     tags: [Auth]
  *     security:
  *       - bearerAuth: []
  *     responses:
  *       200:
- *         description: Current user info
+ *         description: Current user profile
  */
 router.get(
   '/me',
@@ -224,6 +225,95 @@ router.get(
     try {
       const user = await AuthService.getMe(req.user!.id);
       res.status(200).json({ success: true, data: user });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+/**
+ * @swagger
+ * /api/auth/me:
+ *   patch:
+ *     summary: Update own profile (name, phone, photo, personal and emergency contact details)
+ *     description: Role, employment, identity and bank fields can only be changed by an admin via PATCH /api/users/{id}.
+ *     tags: [Auth]
+ *     security:
+ *       - bearerAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               name:
+ *                 type: string
+ *               phone:
+ *                 type: string
+ *                 example: "9876543210"
+ *               profileImageUrl:
+ *                 type: string
+ *                 nullable: true
+ *                 description: Cloudinary URL returned by POST /api/upload/profile-image, or null to remove
+ *               dateOfBirth:
+ *                 type: string
+ *                 nullable: true
+ *                 example: "1990-05-21"
+ *               gender:
+ *                 type: string
+ *                 nullable: true
+ *                 enum: [male, female, other]
+ *               maritalStatus:
+ *                 type: string
+ *                 nullable: true
+ *                 enum: [single, married, divorced, widowed]
+ *               bloodGroup:
+ *                 type: string
+ *                 nullable: true
+ *                 enum: [A+, A-, B+, B-, AB+, AB-, O+, O-]
+ *               address:
+ *                 type: string
+ *                 nullable: true
+ *               city:
+ *                 type: string
+ *                 nullable: true
+ *               state:
+ *                 type: string
+ *                 nullable: true
+ *               pincode:
+ *                 type: string
+ *                 nullable: true
+ *                 example: "560001"
+ *               emergencyContactName:
+ *                 type: string
+ *                 nullable: true
+ *               emergencyContactPhone:
+ *                 type: string
+ *                 nullable: true
+ *               emergencyContactRelation:
+ *                 type: string
+ *                 nullable: true
+ *     responses:
+ *       200:
+ *         description: Profile updated
+ *       400:
+ *         description: Validation error
+ *       401:
+ *         description: Not authenticated
+ */
+router.patch(
+  '/me',
+  authenticate,
+  validate(updateProfileSchema),
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const profile = await UserService.updateOwnProfile(
+        req.user!.id,
+        req.body,
+        getClientIp(req) ?? undefined,
+      );
+      res.status(200).json({ success: true, data: profile });
     } catch (err) {
       next(err);
     }

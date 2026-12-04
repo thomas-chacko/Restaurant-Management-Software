@@ -7,6 +7,7 @@ export const PERMISSIONS = {
   'users:read': [ROLES.ADMIN, ROLES.MANAGER],
   'users:update': [ROLES.ADMIN],
   'users:delete': [ROLES.ADMIN],
+  'users:read_sensitive': [ROLES.ADMIN], // identity, bank and salary fields
 
   // Order management
   'orders:create': [ROLES.ADMIN, ROLES.MANAGER, ROLES.WAITER],

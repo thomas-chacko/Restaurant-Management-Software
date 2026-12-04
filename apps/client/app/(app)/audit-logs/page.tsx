@@ -6,6 +6,7 @@ import { useAuthStore } from "@/store/authStore";
 import { apiFetch } from "@/lib/apiClient";
 import { formatDate } from "@/lib/utils";
 import { Select } from "@/components/ui/Select";
+import { Avatar } from "@/components/ui/Avatar";
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -14,6 +15,7 @@ interface AuditUser {
   name: string;
   email: string;
   role: string;
+  profileImageUrl?: string | null;
 }
 
 interface AuditLog {
@@ -62,10 +64,6 @@ function ActionBadge({ action }: { action: string }) {
       {label}
     </span>
   );
-}
-
-function getInitials(name: string) {
-  return name.trim().split(/\s+/).slice(0, 2).map(w => w[0]).join("").toUpperCase();
 }
 
 function formatLocalDate(iso: string) {
@@ -331,9 +329,7 @@ export default function AuditLogsPage() {
                   <tr key={log.id} className="hover:bg-zinc-50">
                     <td className="px-5 py-3.5">
                       <div className="flex items-center gap-3">
-                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-zinc-900 text-xs font-semibold text-white">
-                          {getInitials(log.user.name)}
-                        </div>
+                        <Avatar name={log.user.name} imageUrl={log.user.profileImageUrl} className="h-8 w-8" />
                         <div>
                           <p className="font-medium text-zinc-900">{log.user.name}</p>
                           <p className="text-xs capitalize text-zinc-400">{log.user.role}</p>
@@ -366,9 +362,7 @@ export default function AuditLogsPage() {
                 <div key={log.id} className="px-4 py-4">
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex items-start gap-3">
-                      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-zinc-900 text-xs font-semibold text-white">
-                        {getInitials(log.user.name)}
-                      </div>
+                      <Avatar name={log.user.name} imageUrl={log.user.profileImageUrl} className="h-8 w-8" />
                       <div className="space-y-1">
                         <p className="text-sm font-medium text-zinc-900">{log.user.name}</p>
                         <ActionBadge action={log.action} />

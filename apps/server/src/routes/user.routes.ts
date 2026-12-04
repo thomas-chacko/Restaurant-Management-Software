@@ -157,7 +157,7 @@ router.post(
  * @swagger
  * /api/users/{id}:
  *   patch:
- *     summary: Update a user's name, phone, or role
+ *     summary: Update a user's profile, employment, bank, or role (admin only)
  *     tags: [Users]
  *     security:
  *       - bearerAuth: []
