@@ -72,13 +72,35 @@ function formatLocalDate(iso: string) {
   return formatDate(iso);
 }
 
+function formatMetadataValue(key: string, value: unknown): string {
+  // Handle price fields - convert from paise to rupees
+  if (key === 'price' && typeof value === 'number') {
+    return `₹${(value / 100).toFixed(2)}`;
+  }
+  
+  // Handle objects - stringify them
+  if (typeof value === 'object' && value !== null) {
+    return JSON.stringify(value);
+  }
+  
+  return String(value);
+}
+
 function MetadataPreview({ metadata }: { metadata: Record<string, unknown> | null }) {
   if (!metadata || Object.keys(metadata).length === 0) return <span className="text-zinc-300">—</span>;
-  const entries = Object.entries(metadata).slice(0, 2);
+  
+  const entries = Object.entries(metadata);
+  
+  // Show all entries, properly formatted
   return (
-    <span className="text-xs text-zinc-400">
-      {entries.map(([k, v]) => `${k}: ${String(v)}`).join(", ")}
-    </span>
+    <div className="space-y-1">
+      {entries.map(([k, v]) => (
+        <div key={k} className="text-xs text-zinc-500">
+          <span className="font-medium text-zinc-600">{k}:</span>{' '}
+          <span className="text-zinc-500">{formatMetadataValue(k, v)}</span>
+        </div>
+      ))}
+    </div>
   );
 }
 
@@ -300,7 +322,7 @@ export default function AuditLogsPage() {
                     <td className="px-5 py-3.5 text-xs text-zinc-500 capitalize">
                       {log.resourceType ?? "—"}
                     </td>
-                    <td className="px-5 py-3.5 max-w-xs">
+                    <td className="px-5 py-3.5 max-w-sm">
                       <MetadataPreview metadata={log.metadata} />
                     </td>
                     <td className="px-5 py-3.5 font-mono text-xs text-zinc-400">
