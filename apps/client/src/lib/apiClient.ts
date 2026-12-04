@@ -1,3 +1,5 @@
+import { useAuthStore } from "@/store/authStore";
+
 const API_URL = process.env.NEXT_PUBLIC_API_URL;
 
 export class AuthError extends Error {
@@ -48,11 +50,19 @@ export async function apiFetch<T = unknown>(
   });
 
   if (!refreshResponse.ok) {
+    // Refresh token is invalid/expired - clear auth state
+    useAuthStore.setState({ accessToken: null, user: null });
     throw new AuthError();
   }
 
-  const refreshData = (await refreshResponse.json()) as { accessToken: string };
-  const newToken = refreshData.accessToken;
+  const refreshData = (await refreshResponse.json()) as { success: boolean; data: { accessToken: string; user: { id: string; name: string; email: string; role: string } } };
+  const newToken = refreshData.data.accessToken;
+
+  // Update the auth store with the new token
+  useAuthStore.setState({ 
+    accessToken: newToken,
+    user: refreshData.data.user as { id: string; name: string; email: string; role: "admin" | "manager" | "waiter" | "kitchen" | "delivery" }
+  });
 
   // Retry original request with the new token
   const retryResponse = await fetch(url, {

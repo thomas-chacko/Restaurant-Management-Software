@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import { Plus, Search, MoreVertical, ShieldCheck, UserX, UserCheck, KeyRound, ChevronLeft, ChevronRight } from "lucide-react";
 import { useAuthStore } from "@/store/authStore";
 import { apiFetch } from "@/lib/apiClient";
@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Modal, ConfirmModal } from "@/components/ui/Modal";
 import { formatDateOnly } from "@/lib/utils";
 import { toast } from "@/components/ui/Toast";
+import { Select } from "@/components/ui/Select";
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -139,6 +140,9 @@ export default function UsersPage() {
   const [statusFilter, setStatusFilter] = useState<"all" | "active" | "inactive">("all");
   const [page, setPage] = useState(1);
 
+  const isMounted = useRef(false);
+  const fetchingRef = useRef(false);
+
   // Dropdown menu
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
 
@@ -187,15 +191,29 @@ export default function UsersPage() {
     }
   }, [accessToken, roleFilter, statusFilter, search]);
 
-  // Reset to page 1 when filters change
+  // Initial fetch and page changes
   useEffect(() => {
-    setPage(1); // eslint-disable-line react-hooks/set-state-in-effect
-  }, [roleFilter, statusFilter]);
-
-  useEffect(() => {
-    if (accessToken) fetchUsers(page); // eslint-disable-line react-hooks/set-state-in-effect
+    if (!accessToken) return;
+    if (fetchingRef.current) return; // Skip if already fetching
+    
+    fetchingRef.current = true;
+    fetchUsers(page).finally(() => {
+      fetchingRef.current = false;
+    });
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [accessToken, page, roleFilter, statusFilter]);
+  }, [accessToken, page]);
+
+  // Filter changes — reset page and fetch, but skip on initial mount
+  useEffect(() => {
+    if (!accessToken) return;
+    if (!isMounted.current) {
+      isMounted.current = true;
+      return;
+    }
+    setPage(1);
+    fetchUsers(1);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [roleFilter, statusFilter]);
 
   // Search with debounce
   useEffect(() => {
@@ -351,27 +369,29 @@ export default function UsersPage() {
             className="w-full rounded-lg border border-zinc-200 py-2 pl-9 pr-3 text-sm transition-colors focus:border-zinc-400 focus:outline-none"
           />
         </div>
-        <select
+        <Select
           value={roleFilter}
-          onChange={(e) => setRoleFilter(e.target.value as Role | "all")}
-          className="cursor-pointer rounded-lg border border-zinc-200 px-3 py-2 text-sm transition-colors focus:border-zinc-400 focus:outline-none"
-        >
-          <option value="all">All Roles</option>
-          {ROLES.map(r => <option key={r} value={r}>{r.charAt(0).toUpperCase() + r.slice(1)}</option>)}
-        </select>
-        <select
+          onChange={(v) => setRoleFilter(v as Role | "all")}
+          options={[
+            { value: "all", label: "All Roles" },
+            ...ROLES.map(r => ({ value: r, label: r.charAt(0).toUpperCase() + r.slice(1) })),
+          ]}
+          className="sm:w-40"
+        />
+        <Select
           value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value as "all" | "active" | "inactive")}
-          className="cursor-pointer rounded-lg border border-zinc-200 px-3 py-2 text-sm transition-colors focus:border-zinc-400 focus:outline-none"
-        >
-          <option value="all">All Status</option>
-          <option value="active">Active</option>
-          <option value="inactive">Inactive</option>
-        </select>
+          onChange={(v) => setStatusFilter(v as "all" | "active" | "inactive")}
+          options={[
+            { value: "all", label: "All Status" },
+            { value: "active", label: "Active" },
+            { value: "inactive", label: "Inactive" },
+          ]}
+          className="sm:w-36"
+        />
       </div>
 
       {/* Table */}
-      <div className="overflow-hidden rounded-xl border border-zinc-200 bg-white shadow-sm">
+      <div className="rounded-xl border border-zinc-200 bg-white shadow-sm">
         {loading ? (
           <div className="divide-y divide-zinc-100">
             {[...Array(PAGE_LIMIT)].map((_, i) => (
@@ -394,6 +414,7 @@ export default function UsersPage() {
         ) : (
           <>
             {/* Desktop table */}
+            <div className="overflow-x-auto">
             <table className="hidden w-full text-sm md:table">
               <thead>
                 <tr className="border-b border-zinc-100 bg-zinc-50 text-left text-xs font-medium uppercase tracking-wide text-zinc-400">
@@ -438,6 +459,7 @@ export default function UsersPage() {
                 ))}
               </tbody>
             </table>
+            </div>
 
             {/* Mobile cards */}
             <div className="divide-y divide-zinc-100 md:hidden">
@@ -499,11 +521,11 @@ export default function UsersPage() {
             </div>
             <div>
               <label className="mb-1 block text-xs text-zinc-500">Role</label>
-              <select value={createForm.role}
-                onChange={e => setCreateForm(f => ({ ...f, role: e.target.value as Role }))}
-                className="w-full cursor-pointer rounded-lg border border-zinc-200 px-3 py-2 text-sm focus:border-zinc-400 focus:outline-none">
-                {ROLES.map(r => <option key={r} value={r}>{r.charAt(0).toUpperCase() + r.slice(1)}</option>)}
-              </select>
+              <Select
+                value={createForm.role}
+                onChange={(v) => setCreateForm(f => ({ ...f, role: v as Role }))}
+                options={ROLES.map(r => ({ value: r, label: r.charAt(0).toUpperCase() + r.slice(1) }))}
+              />
             </div>
           </div>
           <div>
@@ -539,11 +561,11 @@ export default function UsersPage() {
           </div>
           <div>
             <label className="mb-1 block text-xs text-zinc-500">Role</label>
-            <select value={editForm.role}
-              onChange={e => setEditForm(f => ({ ...f, role: e.target.value as Role }))}
-              className="w-full cursor-pointer rounded-lg border border-zinc-200 px-3 py-2 text-sm focus:border-zinc-400 focus:outline-none">
-              {ROLES.map(r => <option key={r} value={r}>{r.charAt(0).toUpperCase() + r.slice(1)}</option>)}
-            </select>
+            <Select
+              value={editForm.role}
+              onChange={(v) => setEditForm(f => ({ ...f, role: v as Role }))}
+              options={ROLES.map(r => ({ value: r, label: r.charAt(0).toUpperCase() + r.slice(1) }))}
+            />
           </div>
           {editError && <p className="text-xs text-red-600">{editError}</p>}
           <div className="flex gap-3 pt-1">
@@ -612,7 +634,7 @@ function UserMenu({ user, open, onToggle, onEdit, onToggleStatus, onResetPasswor
         <MoreVertical className="h-4 w-4" />
       </button>
       {open && (
-        <div className={`absolute right-0 z-20 min-w-40 rounded-xl border border-zinc-200 bg-white py-1 shadow-lg ${isLast ? "bottom-9" : "top-9"}`}>
+        <div className={`absolute right-0 z-50 min-w-40 rounded-xl border border-zinc-200 bg-white py-1 shadow-lg ${isLast ? "bottom-9" : "top-9"}`}>
           <button onClick={onEdit}
             className="flex w-full cursor-pointer items-center gap-2 px-3 py-2 text-sm text-zinc-700 hover:bg-zinc-50">
             <ShieldCheck className="h-4 w-4" /> Edit

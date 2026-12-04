@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import { Search, ChevronLeft, ChevronRight, Shield } from "lucide-react";
 import { useAuthStore } from "@/store/authStore";
 import { apiFetch } from "@/lib/apiClient";
 import { formatDate } from "@/lib/utils";
+import { Select } from "@/components/ui/Select";
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -149,6 +150,9 @@ export default function AuditLogsPage() {
   const [actionFilter, setActionFilter] = useState("");
   const [page, setPage] = useState(1);
 
+  const isMounted = useRef(false);
+  const fetchingRef = useRef(false);
+
   const fetchLogs = useCallback(async (currentPage = 1) => {
     setLoading(true);
     setError(null);
@@ -169,14 +173,29 @@ export default function AuditLogsPage() {
     }
   }, [accessToken, actionFilter, search]);
 
+  // Initial fetch and page changes
   useEffect(() => {
-    setPage(1); // eslint-disable-line react-hooks/set-state-in-effect
-  }, [actionFilter]);
-
-  useEffect(() => {
-    if (accessToken) fetchLogs(page); // eslint-disable-line react-hooks/set-state-in-effect
+    if (!accessToken) return;
+    if (fetchingRef.current) return; // Skip if already fetching
+    
+    fetchingRef.current = true;
+    fetchLogs(page).finally(() => {
+      fetchingRef.current = false;
+    });
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [accessToken, page, actionFilter]);
+  }, [accessToken, page]);
+
+  // Filter changes — reset page and fetch, but skip on initial mount
+  useEffect(() => {
+    if (!accessToken) return;
+    if (!isMounted.current) {
+      isMounted.current = true;
+      return;
+    }
+    setPage(1);
+    fetchLogs(1);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [actionFilter]);
 
   // Search debounce
   useEffect(() => {
@@ -208,20 +227,21 @@ export default function AuditLogsPage() {
             className="w-full rounded-lg border border-zinc-200 py-2 pl-9 pr-3 text-sm transition-colors focus:border-zinc-400 focus:outline-none"
           />
         </div>
-        <select
+        <Select
           value={actionFilter}
-          onChange={(e) => setActionFilter(e.target.value)}
-          className="cursor-pointer rounded-lg border border-zinc-200 px-3 py-2 text-sm transition-colors focus:border-zinc-400 focus:outline-none"
-        >
-          <option value="">All Actions</option>
-          <option value="staff_login">Login</option>
-          <option value="staff_logout">Logout</option>
-          <option value="user_created">User Created</option>
-          <option value="user_deactivated">User Deactivated</option>
-          <option value="user_activated">User Activated</option>
-          <option value="password_reset">Password Reset</option>
-          <option value="password_changed">Password Changed</option>
-        </select>
+          onChange={setActionFilter}
+          options={[
+            { value: "", label: "All Actions" },
+            { value: "staff_login", label: "Login" },
+            { value: "staff_logout", label: "Logout" },
+            { value: "user_created", label: "User Created" },
+            { value: "user_deactivated", label: "User Deactivated" },
+            { value: "user_activated", label: "User Activated" },
+            { value: "password_reset", label: "Password Reset" },
+            { value: "password_changed", label: "Password Changed" },
+          ]}
+          className="sm:w-52"
+        />
       </div>
 
       {/* Table */}

@@ -10,8 +10,15 @@ import healthRouter from './routes/health.routes';
 import authRouter from './routes/auth.routes';
 import userRouter from './routes/user.routes';
 import auditRouter from './routes/audit.routes';
+import categoryRouter from './routes/category.routes';
+import menuRouter from './routes/menu.routes';
+import uploadRouter from './routes/upload.routes';
 
 const app = express();
+
+// Trust proxy - required to get real client IP when behind reverse proxy
+// In production (Nginx, Cloudflare, Vercel, etc.), the proxy sets X-Forwarded-For
+app.set('trust proxy', true);
 
 // 1. Helmet - secure HTTP headers
 // Skip CSP for Swagger UI route in development (Swagger needs inline scripts)
@@ -67,6 +74,9 @@ app.use('/api/health', healthRouter);
 app.use('/api/auth', authRouter);
 app.use('/api/users', userRouter);
 app.use('/api/audit-logs', auditRouter);
+app.use('/api/categories', categoryRouter);
+app.use('/api/menu', menuRouter);
+app.use('/api/upload', uploadRouter);
 
 app.get('/api', (_req, res) => {
   res.json({

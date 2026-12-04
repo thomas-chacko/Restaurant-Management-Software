@@ -108,6 +108,20 @@ button, a, [role="button"], [onClick] {
 - Always use this format consistently across all pages and components.
 - Never display raw ISO strings to the user.
 
+### API call performance
+- Never trigger duplicate fetches. When filters change, reset page and fetch in a single effect — do NOT use two separate effects (one to reset page, one to fetch).
+- Use `useCallback` for all fetch functions.
+- Cancel in-flight requests on unmount using a `cancelled` boolean flag inside `useEffect`.
+- For search inputs, always debounce 400ms before fetching.
+- Fetch categories and other reference data once per page mount, not on every render.
+
+### Loading states
+- Every page that fetches data must show a skeleton loader while loading — not a spinner, not blank.
+- Use `loading.tsx` files next to each page for Next.js automatic loading UI on initial navigation.
+- Create a shared `PageSkeleton` component in `apps/client/src/components/ui/PageSkeleton.tsx` for consistent skeleton layouts.
+- Skeleton rows must match the actual content shape (same number of columns, similar widths).
+- For filter/search refetches (not initial load), show a subtle loading indicator inside the table area only — do not replace the whole page with a skeleton.
+
 ### Pagination
 - Every list endpoint that can grow over time must support offset pagination: `?page=1&limit=20`.
 - Response shape must always be: `{ success, data: [...], pagination: { page, limit, total, totalPages } }`.
