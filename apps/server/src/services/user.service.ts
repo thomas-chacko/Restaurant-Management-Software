@@ -142,22 +142,49 @@ export const UserService = {
     return newUser;
   },
 
-  async updateUser(id: string, input: UpdateUserInput) {
+  async updateUser(id: string, input: UpdateUserInput, requestingUserId: string, ipAddress?: string) {
     const existing = await db.query.users.findFirst({
       where: eq(users.id, id),
     });
     if (!existing) throw new NotFoundError('User not found');
+    
     const updateFields: Partial<typeof users.$inferInsert> = {
       updatedAt: new Date(),
     };
     if (input.name !== undefined) updateFields.name = input.name;
     if (input.phone !== undefined) updateFields.phone = input.phone;
     if (input.role !== undefined) updateFields.role = input.role;
+    
+    // Build changes object with old → new format
+    const changes: Record<string, { old: unknown; new: unknown }> = {};
+    if (input.name !== undefined && input.name !== existing.name) {
+      changes.name = { old: existing.name, new: input.name };
+    }
+    if (input.phone !== undefined && input.phone !== existing.phone) {
+      changes.phone = { old: existing.phone, new: input.phone };
+    }
+    if (input.role !== undefined && input.role !== existing.role) {
+      changes.role = { old: existing.role, new: input.role };
+    }
+    
     const [updated] = await db
       .update(users)
       .set(updateFields)
       .where(eq(users.id, id))
       .returning(userColumns);
+    
+    // Only log if there were actual changes
+    if (Object.keys(changes).length > 0) {
+      await db.insert(auditLogs).values({
+        userId: requestingUserId,
+        action: 'user_updated',
+        resourceType: 'user',
+        resourceId: id,
+        metadata: { targetEmail: existing.email, targetName: existing.name, changes },
+        ipAddress: ipAddress ?? null,
+      });
+    }
+    
     return updated;
   },
 

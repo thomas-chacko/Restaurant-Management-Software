@@ -164,6 +164,30 @@ export const MenuService = {
     if (input.isVeg !== undefined) updateFields.isVeg = input.isVeg;
     if (input.isAvailable !== undefined) updateFields.isAvailable = input.isAvailable;
 
+    // Build changes object with old → new format
+    const changes: Record<string, { old: unknown; new: unknown }> = {};
+    if (input.categoryId !== undefined && input.categoryId !== existing.categoryId) {
+      changes.categoryId = { old: existing.categoryId, new: input.categoryId };
+    }
+    if (input.name !== undefined && input.name !== existing.name) {
+      changes.name = { old: existing.name, new: input.name };
+    }
+    if (input.description !== undefined && input.description !== existing.description) {
+      changes.description = { old: existing.description ?? null, new: input.description };
+    }
+    if (input.price !== undefined && input.price !== existing.price) {
+      changes.price = { old: existing.price, new: input.price };
+    }
+    if (input.imageUrl !== undefined && input.imageUrl !== existing.imageUrl) {
+      changes.imageUrl = { old: existing.imageUrl ?? null, new: input.imageUrl };
+    }
+    if (input.isVeg !== undefined && input.isVeg !== existing.isVeg) {
+      changes.isVeg = { old: existing.isVeg, new: input.isVeg };
+    }
+    if (input.isAvailable !== undefined && input.isAvailable !== existing.isAvailable) {
+      changes.isAvailable = { old: existing.isAvailable, new: input.isAvailable };
+    }
+
     const [updated] = await db
       .update(menuItems)
       .set(updateFields)
@@ -175,7 +199,7 @@ export const MenuService = {
       action: 'menu_item_updated',
       resourceType: 'menu_item',
       resourceId: id,
-      metadata: { changes: input },
+      metadata: { name: existing.name, changes },
       ipAddress: ipAddress ?? null,
     });
 

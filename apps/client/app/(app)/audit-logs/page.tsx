@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, useCallback, useRef } from "react";
-import { Search, ChevronLeft, ChevronRight, Shield } from "lucide-react";
+import { Search, ChevronLeft, ChevronRight, Shield, ArrowRight } from "lucide-react";
 import { useAuthStore } from "@/store/authStore";
 import { apiFetch } from "@/lib/apiClient";
 import { formatDate } from "@/lib/utils";
@@ -78,6 +78,11 @@ function formatMetadataValue(key: string, value: unknown): string {
     return `₹${(value / 100).toFixed(2)}`;
   }
   
+  // Handle booleans
+  if (typeof value === 'boolean') {
+    return value ? 'Yes' : 'No';
+  }
+  
   // Handle objects - stringify them
   if (typeof value === 'object' && value !== null) {
     return JSON.stringify(value);
@@ -91,15 +96,34 @@ function MetadataPreview({ metadata }: { metadata: Record<string, unknown> | nul
   
   const entries = Object.entries(metadata);
   
-  // Show all entries, properly formatted
   return (
     <div className="space-y-1">
-      {entries.map(([k, v]) => (
-        <div key={k} className="text-xs text-zinc-500">
-          <span className="font-medium text-zinc-600">{k}:</span>{' '}
-          <span className="text-zinc-500">{formatMetadataValue(k, v)}</span>
-        </div>
-      ))}
+      {entries.map(([k, v]) => {
+        // Check if this is a "changes" object with old/new values
+        if (k === 'changes' && typeof v === 'object' && v !== null) {
+          const changes = v as Record<string, { old: unknown; new: unknown }>;
+          return (
+            <div key={k} className="space-y-0.5">
+              {Object.entries(changes).map(([field, change]) => (
+                <div key={field} className="flex items-center gap-1.5 text-xs">
+                  <span className="font-medium text-zinc-600">{field}:</span>
+                  <span className="text-red-600">{formatMetadataValue(field, change.old)}</span>
+                  <ArrowRight className="h-3 w-3 text-zinc-400" />
+                  <span className="text-green-600">{formatMetadataValue(field, change.new)}</span>
+                </div>
+              ))}
+            </div>
+          );
+        }
+        
+        // Regular field
+        return (
+          <div key={k} className="text-xs text-zinc-500">
+            <span className="font-medium text-zinc-600">{k}:</span>{' '}
+            <span className="text-zinc-500">{formatMetadataValue(k, v)}</span>
+          </div>
+        );
+      })}
     </div>
   );
 }
