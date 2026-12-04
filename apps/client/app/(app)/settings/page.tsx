@@ -2,8 +2,9 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { User, Lock } from "lucide-react";
+import { User, Lock, Download, CheckCircle2 } from "lucide-react";
 import { useAuthStore } from "@/store/authStore";
+import { usePwaStore } from "@/store/pwaStore";
 import { apiFetch } from "@/lib/apiClient";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/Toast";
@@ -36,6 +37,22 @@ export default function SettingsPage() {
   const router = useRouter();
   const accessToken = useAuthStore((s) => s.accessToken);
   const logout = useAuthStore((s) => s.logout);
+  const deferredPrompt = usePwaStore((s) => s.deferredPrompt);
+  const isInstalled = usePwaStore((s) => s.isInstalled);
+  const promptInstall = usePwaStore((s) => s.promptInstall);
+  const [installingApp, setInstallingApp] = useState(false);
+
+  const handleInstallApp = async () => {
+    setInstallingApp(true);
+    try {
+      const outcome = await promptInstall();
+      if (outcome === "accepted") {
+        toast.success("App installed successfully.");
+      }
+    } finally {
+      setInstallingApp(false);
+    }
+  };
 
   // --- Profile state ---
   const [profileLoading, setProfileLoading] = useState(true);
@@ -211,6 +228,43 @@ export default function SettingsPage() {
               </div>
             </div>
 
+          </div>
+        </div>
+
+        {/* ── App section ─────────────────────────────────── */}
+        <div>
+          <p className="mb-3 text-xs font-semibold uppercase tracking-widest text-zinc-400">App</p>
+          <div className="overflow-hidden rounded-xl border border-zinc-200 bg-white shadow-sm">
+            <div className="p-5">
+              <SectionHeader
+                icon={Download}
+                title="Install App"
+                description="Install this app on your device for quick access and offline support"
+              />
+              <div className="mt-4 pl-12">
+                {isInstalled ? (
+                  <div className="inline-flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-700">
+                    <CheckCircle2 className="h-4 w-4" />
+                    App is installed on this device
+                  </div>
+                ) : deferredPrompt ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={handleInstallApp}
+                    disabled={installingApp}
+                    className="min-h-[44px] cursor-pointer px-4"
+                  >
+                    <Download className="h-4 w-4" />
+                    {installingApp ? "Installing..." : "Install App"}
+                  </Button>
+                ) : (
+                  <p className="text-xs text-zinc-500">
+                    Install prompt is not available in this browser right now. You can also install from your browser&apos;s address bar or menu.
+                  </p>
+                )}
+              </div>
+            </div>
           </div>
         </div>
 

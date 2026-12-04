@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { SessionRestorer } from "@/components/SessionRestorer";
 import { ToastContainer } from "@/components/ui/Toast";
-import { PWAInstallPrompt } from "@/components/PWAInstallPrompt";
+import { PWAInstallListener } from "@/components/PWAInstallListener";
 
 export const metadata: Metadata = {
   title: "Restaurant Management System",
@@ -47,7 +47,7 @@ export default function RootLayout({
       <body className="antialiased">
         <SessionRestorer />
         <ToastContainer />
-        <PWAInstallPrompt />
+        <PWAInstallListener />
         {children}
       </body>
     </html>
