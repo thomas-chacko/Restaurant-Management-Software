@@ -188,7 +188,7 @@ export function Sidebar({ role, isOpen, onClose }: SidebarProps) {
       </div>
 
       {/* Navigation */}
-      <nav className="flex-1 overflow-y-auto space-y-1 p-4">
+      <nav className="no-scrollbar flex-1 overflow-y-auto space-y-1 p-4">
         {links.map((link) => {
           const Icon = link.icon;
           const isActive = pathname === link.href;
