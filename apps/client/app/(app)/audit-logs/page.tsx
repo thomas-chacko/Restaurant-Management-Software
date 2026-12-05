@@ -70,9 +70,24 @@ function formatLocalDate(iso: string) {
   return formatDate(iso);
 }
 
+const MONEY_METADATA_KEYS = new Set([
+  'price',
+  'total',
+  'newTotal',
+  'subtotal',
+  'discount',
+  'oldDiscount',
+  'newDiscount',
+  'amount',
+  'tax',
+  'unitPrice',
+  'totalPrice',
+  'salary',
+]);
+
 function formatMetadataValue(key: string, value: unknown): string {
-  // Handle price fields - convert from paise to rupees
-  if (key === 'price' && typeof value === 'number') {
+  // Handle money fields - convert from paise to rupees
+  if (MONEY_METADATA_KEYS.has(key) && typeof value === 'number') {
     return `₹${(value / 100).toFixed(2)}`;
   }
   

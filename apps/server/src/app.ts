@@ -13,6 +13,13 @@ import auditRouter from './routes/audit.routes';
 import categoryRouter from './routes/category.routes';
 import menuRouter from './routes/menu.routes';
 import uploadRouter from './routes/upload.routes';
+import tableRouter from './routes/table.routes';
+import orderRouter from './routes/order.routes';
+import deliveryRouter from './routes/delivery.routes';
+import stockRouter from './routes/stock.routes';
+import customerRouter from './routes/customer.routes';
+import reportRouter from './routes/report.routes';
+import settingsRouter from './routes/settings.routes';
 
 const app = express();
 
@@ -77,6 +84,13 @@ app.use('/api/audit-logs', auditRouter);
 app.use('/api/categories', categoryRouter);
 app.use('/api/menu', menuRouter);
 app.use('/api/upload', uploadRouter);
+app.use('/api/tables', tableRouter);
+app.use('/api/orders', orderRouter);
+app.use('/api/delivery', deliveryRouter);
+app.use('/api/stock', stockRouter);
+app.use('/api/customers', customerRouter);
+app.use('/api/reports', reportRouter);
+app.use('/api/settings', settingsRouter);
 
 app.get('/api', (_req, res) => {
   res.json({

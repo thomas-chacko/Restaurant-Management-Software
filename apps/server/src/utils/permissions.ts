@@ -14,6 +14,8 @@ export const PERMISSIONS = {
   'orders:read': [ROLES.ADMIN, ROLES.MANAGER, ROLES.WAITER, ROLES.KITCHEN, ROLES.DELIVERY],
   'orders:update': [ROLES.ADMIN, ROLES.MANAGER, ROLES.WAITER, ROLES.KITCHEN],
   'orders:cancel': [ROLES.ADMIN, ROLES.MANAGER],
+  'orders:discount': [ROLES.ADMIN, ROLES.MANAGER],
+  'orders:payment': [ROLES.ADMIN, ROLES.MANAGER],
   'orders:void': [ROLES.ADMIN],
 
   // Menu management
@@ -22,7 +24,15 @@ export const PERMISSIONS = {
   'menu:update': [ROLES.ADMIN, ROLES.MANAGER],
   'menu:delete': [ROLES.ADMIN, ROLES.MANAGER],
 
+  // Table management
+  'tables:create': [ROLES.ADMIN, ROLES.MANAGER],
+  'tables:read': [ROLES.ADMIN, ROLES.MANAGER, ROLES.WAITER, ROLES.KITCHEN, ROLES.DELIVERY],
+  'tables:update': [ROLES.ADMIN, ROLES.MANAGER],
+  'tables:update_status': [ROLES.ADMIN, ROLES.MANAGER, ROLES.WAITER],
+  'tables:delete': [ROLES.ADMIN, ROLES.MANAGER],
+
   // Delivery management
+  'delivery:read': [ROLES.ADMIN, ROLES.MANAGER, ROLES.DELIVERY],
   'delivery:assign': [ROLES.ADMIN, ROLES.MANAGER],
   'delivery:update': [ROLES.ADMIN, ROLES.MANAGER, ROLES.DELIVERY],
 

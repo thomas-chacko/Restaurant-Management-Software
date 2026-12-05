@@ -1,6 +1,6 @@
 "use client";
 
-import { Bell, Menu } from "lucide-react";
+import { Menu } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useAuthStore } from "@/store/authStore";
 import { Avatar } from "@/components/ui/Avatar";
@@ -9,10 +9,9 @@ interface HeaderProps {
   title: string;
   description?: string;
   onMenuClick: () => void;
-  notificationCount?: number;
 }
 
-export function Header({ title, description, onMenuClick, notificationCount = 0 }: HeaderProps) {
+export function Header({ title, description, onMenuClick }: HeaderProps) {
   const router = useRouter();
   const user = useAuthStore((s) => s.user);
 
@@ -37,18 +36,8 @@ export function Header({ title, description, onMenuClick, notificationCount = 0 
           </div>
         </div>
 
-        {/* Right: Notifications + User */}
+        {/* Right: User */}
         <div className="flex items-center gap-2 md:gap-4">
-          {/* Notification Bell */}
-          <button className="relative flex h-10 w-10 cursor-pointer items-center justify-center rounded-lg text-zinc-600 transition-colors hover:bg-zinc-100">
-            <Bell className="h-5 w-5" />
-            {notificationCount > 0 && (
-              <span className="absolute -right-1 -top-1 flex h-5 w-5 items-center justify-center rounded-full bg-red-500 text-xs font-semibold text-white">
-                {notificationCount > 9 ? "9+" : notificationCount}
-              </span>
-            )}
-          </button>
-
           {/* User avatar - click to go to profile */}
           <button
             onClick={() => router.push("/profile")}
