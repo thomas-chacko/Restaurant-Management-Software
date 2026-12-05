@@ -1,244 +1,536 @@
 "use client";
 
-import { Suspense, useState, useEffect } from "react";
+import { Suspense, useState, useEffect, useCallback } from "react";
+import { useRouter } from "next/navigation";
+import {
+  Plus,
+  Search,
+  Clock,
+  MapPin,
+  CheckCircle2,
+  XCircle,
+  UtensilsCrossed,
+  ChevronLeft,
+  ChevronRight,
+} from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { OrderFilters } from "@/components/orders/OrderFilters";
-import { mockOrders } from "@/data/mockData";
-import { formatCurrency, formatTime } from "@/lib/utils";
-import { Search, Clock, MapPin, Phone } from "lucide-react";
-import { Order, OrderStatus } from "@/types";
+import { ConfirmModal } from "@/components/ui/Modal";
+import { toast } from "@/components/ui/Toast";
+import { apiFetch } from "@/lib/apiClient";
+import { formatCurrency, formatDate } from "@/lib/utils";
+import { useAuthStore } from "@/store/authStore";
 
-const statusColors: Record<OrderStatus, string> = {
-  pending: "secondary",
-  cooking: "warning",
-  ready: "success",
-  served: "info",
-  assigned: "info",
-  out_for_delivery: "warning",
-  delivered: "success",
-  completed: "default",
-  cancelled: "destructive",
-  voided: "destructive",
+type OrderStatus =
+  | "pending"
+  | "cooking"
+  | "ready"
+  | "served"
+  | "assigned"
+  | "out_for_delivery"
+  | "delivered"
+  | "completed"
+  | "cancelled"
+  | "voided";
+
+interface OrderItem {
+  id: string;
+  menuItemId: string;
+  menuItemName: string;
+  quantity: number;
+  unitPrice: number;
+  totalPrice: number;
+  notes: string | null;
+}
+
+interface OrderTable {
+  id: string;
+  tableNumber: string;
+  capacity: number;
+  status: string;
+}
+
+interface OrderRecord {
+  id: string;
+  orderNumber: number;
+  type: "dine-in" | "delivery" | "takeaway";
+  status: OrderStatus;
+  tableId: string | null;
+  table: OrderTable | null;
+  customerName: string | null;
+  customerPhone: string | null;
+  customerAddress: string | null;
+  createdByName: string | null;
+  subtotal: number;
+  discount: number;
+  tax: number;
+  total: number;
+  notes: string | null;
+  version: number;
+  items: OrderItem[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+interface Pagination {
+  page: number;
+  limit: number;
+  total: number;
+  totalPages: number;
+}
+
+interface OrdersResponse {
+  success: boolean;
+  data: OrderRecord[];
+  pagination: Pagination;
+}
+
+const STATUS_META: Record<OrderStatus, { label: string; badgeClass: string }> = {
+  pending: { label: "Ordered", badgeClass: "bg-blue-100 text-blue-800 border-blue-200" },
+  cooking: { label: "Preparing", badgeClass: "bg-amber-100 text-amber-800 border-amber-200" },
+  ready: { label: "Ready", badgeClass: "bg-green-100 text-green-800 border-green-200" },
+  served: { label: "Served", badgeClass: "bg-indigo-100 text-indigo-800 border-indigo-200" },
+  assigned: { label: "Assigned", badgeClass: "bg-sky-100 text-sky-800 border-sky-200" },
+  out_for_delivery: {
+    label: "Out for Delivery",
+    badgeClass: "bg-amber-100 text-amber-800 border-amber-200",
+  },
+  delivered: { label: "Delivered", badgeClass: "bg-green-100 text-green-800 border-green-200" },
+  completed: { label: "Done", badgeClass: "bg-zinc-900 text-white border-zinc-900" },
+  cancelled: { label: "Cancelled", badgeClass: "bg-red-100 text-red-800 border-red-200" },
+  voided: { label: "Voided", badgeClass: "bg-red-100 text-red-800 border-red-200" },
 };
 
-function OrdersContent() {
-  const [selectedStatus, setSelectedStatus] = useState<string>("all");
-  const [selectedType, setSelectedType] = useState<string>("all");
-  const [searchQuery, setSearchQuery] = useState("");
-
-  const filteredOrders = mockOrders.filter((order) => {
-    const matchesStatus =
-      selectedStatus === "all" || order.status === selectedStatus;
-    const matchesType = selectedType === "all" || order.type === selectedType;
-    const matchesSearch =
-      searchQuery === "" ||
-      order.orderNumber.toString().includes(searchQuery) ||
-      order.tableName?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      order.customerName?.toLowerCase().includes(searchQuery.toLowerCase());
-
-    return matchesStatus && matchesType && matchesSearch;
-  });
-
+function OrdersSkeleton() {
   return (
-    <div className="flex h-full flex-col">
-      {/* Filters - Sticky below header */}
-      <OrderFilters
-        searchQuery={searchQuery}
-        onSearchChange={setSearchQuery}
-        selectedStatus={selectedStatus}
-        onStatusChange={setSelectedStatus}
-        selectedType={selectedType}
-        onTypeChange={setSelectedType}
-      />
-
-      {/* Orders Grid - Scrollable */}
-      <div className="flex-1 overflow-y-auto p-4 md:p-6">
-        <div className="grid gap-4 md:gap-4 lg:grid-cols-2">
-          {filteredOrders.map((order) => (
-            <OrderCard key={order.id} order={order} />
-          ))}
+    <div className="p-4 md:p-6">
+      <div className="mb-6 flex items-center justify-between">
+        <div className="space-y-2">
+          <div className="h-6 w-28 animate-pulse rounded-lg bg-zinc-100" />
+          <div className="h-4 w-48 animate-pulse rounded-lg bg-zinc-100" />
         </div>
-
-        {filteredOrders.length === 0 && (
-          <div className="flex flex-col items-center justify-center py-16">
-            <div className="mb-4 rounded-full bg-zinc-100 p-6">
-              <Search className="h-12 w-12 text-zinc-400" />
+        <div className="h-11 w-36 animate-pulse rounded-lg bg-zinc-100" />
+      </div>
+      <div className="mb-6 flex flex-col gap-3 sm:flex-row">
+        <div className="h-11 flex-1 animate-pulse rounded-lg bg-zinc-100" />
+        <div className="h-11 w-40 animate-pulse rounded-lg bg-zinc-100" />
+      </div>
+      <div className="grid gap-4 lg:grid-cols-2">
+        {[1, 2, 3, 4].map((i) => (
+          <div key={i} className="rounded-xl border border-zinc-200 bg-white p-5">
+            <div className="mb-4 flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <div className="h-11 w-11 animate-pulse rounded-lg bg-zinc-100" />
+                <div className="space-y-2">
+                  <div className="h-5 w-24 animate-pulse rounded bg-zinc-100" />
+                  <div className="h-3 w-32 animate-pulse rounded bg-zinc-100" />
+                </div>
+              </div>
+              <div className="h-6 w-20 animate-pulse rounded bg-zinc-100" />
             </div>
-            <h3 className="mb-2 text-lg font-semibold">No orders found</h3>
-            <p className="text-sm text-zinc-500">
-              Try adjusting your filters or search query
-            </p>
+            <div className="mb-4 h-12 w-full animate-pulse rounded-lg bg-zinc-100" />
+            <div className="space-y-2">
+              <div className="h-4 w-full animate-pulse rounded bg-zinc-100" />
+              <div className="h-4 w-3/4 animate-pulse rounded bg-zinc-100" />
+            </div>
           </div>
-        )}
+        ))}
       </div>
     </div>
   );
 }
 
-function OrderCard({ order }: { order: Order }) {
-  const [timeAgo, setTimeAgo] = useState("");
+function OrdersContent() {
+  const router = useRouter();
 
+  const accessToken = useAuthStore((s) => s.accessToken);
+  const user = useAuthStore((s) => s.user);
+  const canCreate =
+    user?.role === "admin" || user?.role === "manager" || user?.role === "waiter";
+  const canManage = user?.role === "admin" || user?.role === "manager";
+  const canServe = canCreate;
+
+  const [orders, setOrders] = useState<OrderRecord[]>([]);
+  const [pagination, setPagination] = useState<Pagination>({
+    page: 1,
+    limit: 20,
+    total: 0,
+    totalPages: 0,
+  });
+  const [initialLoading, setInitialLoading] = useState(true);
+  const [refetching, setRefetching] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const [statusFilter, setStatusFilter] = useState<string>("all");
+  const [typeFilter, setTypeFilter] = useState<string>("all");
+  const [searchInput, setSearchInput] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [page, setPage] = useState(1);
+  const [updatingId, setUpdatingId] = useState<string | null>(null);
+  const [cancelTarget, setCancelTarget] = useState<OrderRecord | null>(null);
+  const [cancelLoading, setCancelLoading] = useState(false);
+
+  // Debounce search 400ms and reset page
   useEffect(() => {
-    const updateTime = () => {
-      const d = new Date(order.createdAt);
-      const seconds = Math.floor((Date.now() - d.getTime()) / 1000);
+    const timer = setTimeout(() => {
+      setDebouncedSearch(searchInput.trim());
+      setPage(1);
+    }, 400);
+    return () => clearTimeout(timer);
+  }, [searchInput]);
 
-      if (seconds < 60) {
-        setTimeAgo(`${seconds}s ago`);
-      } else {
-        const minutes = Math.floor(seconds / 60);
-        if (minutes < 60) {
-          setTimeAgo(`${minutes}m ago`);
-        } else {
-          const hours = Math.floor(minutes / 60);
-          if (hours < 24) {
-            setTimeAgo(`${hours}h ago`);
-          } else {
-            const days = Math.floor(hours / 24);
-            setTimeAgo(`${days}d ago`);
-          }
+  const buildOrdersUrl = useCallback(
+    (targetPage: number) => {
+      const params = new URLSearchParams({
+        page: String(targetPage),
+        limit: "20",
+      });
+      if (typeFilter !== "all") params.set("type", typeFilter);
+      if (statusFilter !== "all") params.set("status", statusFilter);
+      if (debouncedSearch) params.set("search", debouncedSearch);
+      return `/api/orders?${params.toString()}`;
+    },
+    [typeFilter, statusFilter, debouncedSearch],
+  );
+
+  // Fetch orders in single effect
+  useEffect(() => {
+    if (!accessToken) return;
+    let cancelled = false;
+
+    apiFetch<OrdersResponse>(buildOrdersUrl(page), { accessToken })
+      .then((res) => {
+        if (!cancelled) {
+          setOrders(res.data);
+          setPagination(res.pagination);
+          setError(null);
         }
-      }
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          setError(err instanceof Error ? err.message : "Failed to load orders.");
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setInitialLoading(false);
+          setRefetching(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
     };
+  }, [accessToken, page, buildOrdersUrl]);
 
-    updateTime();
-    const interval = setInterval(updateTime, 60000); // Update every minute
+  const reloadOrders = useCallback(async () => {
+    if (!accessToken) return;
+    setRefetching(true);
+    try {
+      const res = await apiFetch<OrdersResponse>(buildOrdersUrl(page), { accessToken });
+      setOrders(res.data);
+      setPagination(res.pagination);
+      setError(null);
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Failed to refresh orders.");
+    } finally {
+      setRefetching(false);
+    }
+  }, [accessToken, buildOrdersUrl, page]);
 
-    return () => clearInterval(interval);
-  }, [order.createdAt]);
+  const handleStatusUpdate = async (order: OrderRecord, nextStatus: OrderStatus) => {
+    setUpdatingId(order.id);
+    try {
+      const res = await apiFetch<{ success: boolean; data: OrderRecord }>(
+        `/api/orders/${order.id}/status`,
+        {
+          method: "PATCH",
+          accessToken,
+          body: JSON.stringify({ status: nextStatus, version: order.version }),
+        },
+      );
+      setOrders((prev) => prev.map((o) => (o.id === order.id ? res.data : o)));
+      toast.success(`Order #${order.orderNumber} marked ${STATUS_META[nextStatus].label}.`);
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Failed to update order status.");
+      await reloadOrders();
+    } finally {
+      setUpdatingId(null);
+    }
+  };
+
+  const handleConfirmCancel = async () => {
+    if (!cancelTarget) return;
+    setCancelLoading(true);
+    try {
+      await handleStatusUpdate(cancelTarget, "cancelled");
+      setCancelTarget(null);
+    } finally {
+      setCancelLoading(false);
+    }
+  };
+
+  if (initialLoading) {
+    return <OrdersSkeleton />;
+  }
 
   return (
-    <Card className="overflow-hidden transition-shadow hover:shadow-md">
-      <div className="p-4 md:p-6">
-        {/* Header */}
-        <div className="mb-4 flex items-start justify-between">
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 md:h-12 md:w-12 items-center justify-center rounded-lg bg-zinc-900 text-base md:text-lg font-bold text-white">
-              #{order.orderNumber}
+    <div className="p-4 md:p-6">
+      {/* Header */}
+      <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="text-xl font-bold text-zinc-900">Orders</h1>
+          <p className="text-sm text-zinc-500">
+            Create dine-in, takeaway, and delivery orders
+          </p>
+        </div>
+        {canCreate && (
+          <Button
+            type="button"
+            onClick={() => router.push("/orders/new")}
+            className="min-h-[44px] cursor-pointer"
+          >
+            <Plus className="h-4 w-4" />
+            New Order
+          </Button>
+        )}
+      </div>
+
+      {/* Filters */}
+      <div className="mb-6 flex flex-col gap-3 sm:flex-row">
+        <div className="relative flex-1">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
+          <input
+            type="text"
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+            placeholder="Search by order #..."
+            className="h-11 w-full rounded-lg border border-zinc-200 bg-white pl-9 pr-3 text-sm text-zinc-900 transition-colors focus:border-zinc-400 focus:outline-none"
+          />
+        </div>
+        <select
+          value={typeFilter}
+          onChange={(e) => {
+            setRefetching(true);
+            setTypeFilter(e.target.value);
+            setPage(1);
+          }}
+          className="h-11 rounded-lg border border-zinc-200 bg-white px-3 text-sm text-zinc-900 transition-colors focus:border-zinc-400 focus:outline-none"
+        >
+          <option value="all">All Types</option>
+          <option value="dine-in">Dine-In</option>
+          <option value="takeaway">Takeaway</option>
+          <option value="delivery">Delivery</option>
+        </select>
+        <select
+          value={statusFilter}
+          onChange={(e) => {
+            setRefetching(true);
+            setStatusFilter(e.target.value);
+            setPage(1);
+          }}
+          className="h-11 rounded-lg border border-zinc-200 bg-white px-3 text-sm text-zinc-900 transition-colors focus:border-zinc-400 focus:outline-none"
+        >
+          <option value="all">All Statuses</option>
+          <option value="pending">Ordered</option>
+          <option value="cooking">Preparing</option>
+          <option value="ready">Ready</option>
+          <option value="served">Served</option>
+          <option value="completed">Done</option>
+          <option value="cancelled">Cancelled</option>
+        </select>
+      </div>
+
+      {error && (
+        <div className="mb-6 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+          {error}
+        </div>
+      )}
+
+      {/* Orders Grid */}
+      <div className={refetching ? "opacity-60 transition-opacity" : ""}>
+        <div className="grid gap-4 lg:grid-cols-2">
+          {orders.map((order) => {
+            const meta = STATUS_META[order.status] ?? STATUS_META.pending;
+            const isUpdating = updatingId === order.id;
+
+            return (
+              <Card key={order.id} className="overflow-hidden border-zinc-200 bg-white">
+                <div className="p-4 md:p-5">
+                  <div className="mb-4 flex items-start justify-between gap-3">
+                    <div className="flex items-center gap-3">
+                      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-zinc-900 text-sm font-bold text-white">
+                        #{order.orderNumber}
+                      </div>
+                      <div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Badge className={meta.badgeClass}>{meta.label}</Badge>
+                          <Badge variant="outline" className="text-xs capitalize">
+                            {order.type}
+                          </Badge>
+                          <span className="inline-flex items-center gap-1 text-xs font-medium text-zinc-600">
+                            <MapPin className="h-3.5 w-3.5" />
+                            {order.type === "dine-in"
+                              ? order.table?.tableNumber ?? "Table"
+                              : order.customerName ?? "Customer"}
+                            {order.createdByName ? ` · ${order.createdByName}` : ""}
+                          </span>
+                        </div>
+                        <div className="mt-1 flex items-center gap-1.5 text-xs text-zinc-500">
+                          <Clock className="h-3.5 w-3.5" />
+                          <span>{formatDate(order.createdAt)}</span>
+                        </div>
+                      </div>
+                    </div>
+                    <p className="text-lg font-bold text-zinc-900">
+                      {formatCurrency(order.total)}
+                    </p>
+                  </div>
+
+                  {/* Items */}
+                  <div className="mb-4 space-y-1.5 rounded-lg bg-zinc-50 p-3">
+                    {order.items.map((item) => (
+                      <div
+                        key={item.id}
+                        className="flex items-start justify-between gap-2 text-sm"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <span className="font-medium text-zinc-900">
+                            {item.quantity}× {item.menuItemName}
+                          </span>
+                          {item.notes && (
+                            <p className="text-xs text-zinc-500">Note: {item.notes}</p>
+                          )}
+                        </div>
+                        <span className="shrink-0 font-medium text-zinc-700">
+                          {formatCurrency(item.totalPrice)}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+
+                  {order.notes && (
+                    <p className="mb-4 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                      Order note: {order.notes}
+                    </p>
+                  )}
+
+                  {/* Actions */}
+                  <div className="flex flex-wrap items-center justify-end gap-2 border-t border-zinc-100 pt-3">
+                    {canManage &&
+                      (order.status === "pending" ||
+                        order.status === "cooking" ||
+                        order.status === "ready") && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          disabled={isUpdating}
+                          onClick={() => setCancelTarget(order)}
+                          className="min-h-[44px] cursor-pointer text-red-600 hover:bg-red-50 hover:text-red-700"
+                        >
+                          <XCircle className="h-4 w-4" />
+                          Cancel
+                        </Button>
+                      )}
+                    {canServe && order.type === "dine-in" && order.status === "ready" && (
+                      <Button
+                        type="button"
+                        disabled={isUpdating}
+                        onClick={() => handleStatusUpdate(order, "served")}
+                        className="min-h-[44px] cursor-pointer"
+                      >
+                        <CheckCircle2 className="h-4 w-4" />
+                        {isUpdating ? "Updating..." : "Mark Served"}
+                      </Button>
+                    )}
+                    {canManage &&
+                      ((order.type === "dine-in" && order.status === "served") ||
+                        (order.type === "takeaway" && order.status === "ready")) && (
+                        <Button
+                          type="button"
+                          disabled={isUpdating}
+                          onClick={() => handleStatusUpdate(order, "completed")}
+                          className="min-h-[44px] cursor-pointer"
+                        >
+                          <CheckCircle2 className="h-4 w-4" />
+                          {isUpdating ? "Completing..." : "Mark Done"}
+                        </Button>
+                      )}
+                  </div>
+                </div>
+              </Card>
+            );
+          })}
+        </div>
+
+        {orders.length === 0 && (
+          <div className="flex flex-col items-center justify-center py-16 text-center">
+            <div className="mb-3 rounded-full bg-zinc-100 p-4">
+              <UtensilsCrossed className="h-8 w-8 text-zinc-400" />
             </div>
-            <div>
-              <div className="flex flex-wrap items-center gap-2">
-                <Badge variant={statusColors[order.status] as "secondary" | "destructive" | "default" | "outline" | "warning" | "success" | "info"}>
-                  {order.status}
-                </Badge>
-                <Badge variant="outline" className="text-xs">
-                  {order.type === "dine-in" ? "🍽️ Dine-in" : "🚚 Delivery"}
-                </Badge>
-              </div>
-              <div className="mt-1 flex items-center gap-2 text-xs md:text-sm text-zinc-500">
-                <Clock className="h-3 w-3" />
-                {timeAgo || "Just now"}
-              </div>
-            </div>
-          </div>
-          <div className="text-right">
-            <p className="text-lg md:text-2xl font-bold">
-              {formatCurrency(order.total)}
+            <p className="text-sm font-medium text-zinc-700">No dine-in orders found</p>
+            <p className="text-xs text-zinc-500">
+              Create a new dine-in order or adjust your filters
             </p>
           </div>
-        </div>
-
-        {/* Customer/Table Info */}
-        <div className="mb-4 rounded-lg bg-zinc-50 p-3">
-          {order.type === "dine-in" ? (
-            <div className="flex items-center gap-2">
-              <div className="rounded-md bg-white p-2">
-                <MapPin className="h-4 w-4 text-zinc-600" />
-              </div>
-              <div>
-                <p className="text-sm font-medium">{order.tableName}</p>
-                <p className="text-xs text-zinc-500">
-                  Waiter: {order.createdByName}
-                </p>
-              </div>
-            </div>
-          ) : (
-            <div className="space-y-2">
-              <div className="flex items-center gap-2">
-                <div className="rounded-md bg-white p-2">
-                  <Phone className="h-4 w-4 text-zinc-600" />
-                </div>
-                <div>
-                  <p className="text-sm font-medium">{order.customerName}</p>
-                  <p className="text-xs text-zinc-500">{order.customerPhone}</p>
-                </div>
-              </div>
-              {order.customerAddress && (
-                <div className="flex items-start gap-2">
-                  <div className="rounded-md bg-white p-2">
-                    <MapPin className="h-4 w-4 text-zinc-600" />
-                  </div>
-                  <p className="text-xs text-zinc-500 flex-1">
-                    {order.customerAddress}
-                  </p>
-                </div>
-              )}
-            </div>
-          )}
-        </div>
-
-        {/* Items */}
-        <div className="mb-4 space-y-2">
-          <p className="text-xs md:text-sm font-medium text-zinc-500">Items:</p>
-          {order.items.map((item) => (
-            <div
-              key={item.id}
-              className="flex items-center justify-between text-xs md:text-sm"
-            >
-              <div className="flex items-center gap-2 flex-1 min-w-0">
-                <span className="flex h-5 w-5 md:h-6 md:w-6 flex-shrink-0 items-center justify-center rounded-full bg-zinc-100 text-xs font-medium">
-                  {item.quantity}
-                </span>
-                <span className="truncate">{item.name}</span>
-                {item.notes && (
-                  <span className="text-xs text-zinc-500 hidden md:inline">
-                    ({item.notes})
-                  </span>
-                )}
-              </div>
-              <span className="font-medium ml-2 flex-shrink-0">
-                {formatCurrency(item.totalPrice)}
-              </span>
-            </div>
-          ))}
-        </div>
-
-        {/* Notes */}
-        {order.notes && (
-          <div className="mb-4 rounded-lg bg-yellow-50 p-3">
-            <p className="text-xs font-medium text-yellow-900">Note:</p>
-            <p className="text-xs md:text-sm text-yellow-800">{order.notes}</p>
-          </div>
         )}
-
-        {/* Footer */}
-        <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3 border-t border-zinc-200 pt-4">
-          <div className="text-xs md:text-sm text-zinc-500">
-            <p>Created: {formatTime(order.createdAt)}</p>
-            {order.updatedAt !== order.createdAt && (
-              <p>Updated: {formatTime(order.updatedAt)}</p>
-            )}
-          </div>
-          <Button size="sm" className="w-full md:w-auto">
-            View Details
-          </Button>
-        </div>
       </div>
-    </Card>
+
+      {/* Pagination */}
+      {pagination.totalPages > 1 && (
+        <div className="mt-6 flex items-center justify-between border-t border-zinc-200 pt-4">
+          <p className="text-xs text-zinc-500">
+            Page {pagination.page} of {pagination.totalPages} ({pagination.total} orders)
+          </p>
+          <div className="flex gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={pagination.page <= 1}
+              onClick={() => {
+                setRefetching(true);
+                setPage((p) => p - 1);
+              }}
+              className="min-h-[44px] cursor-pointer"
+            >
+              <ChevronLeft className="h-4 w-4" />
+              Prev
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={pagination.page >= pagination.totalPages}
+              onClick={() => {
+                setRefetching(true);
+                setPage((p) => p + 1);
+              }}
+              className="min-h-[44px] cursor-pointer"
+            >
+              Next
+              <ChevronRight className="h-4 w-4" />
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {/* Cancel Order Confirm Modal */}
+      <ConfirmModal
+        open={Boolean(cancelTarget)}
+        onClose={() => !cancelLoading && setCancelTarget(null)}
+        onConfirm={handleConfirmCancel}
+        title="Cancel Order"
+        description={`Are you sure you want to cancel order #${cancelTarget?.orderNumber ?? ""}?`}
+        confirmLabel={cancelLoading ? "Cancelling..." : "Cancel Order"}
+        variant="danger"
+      />
+    </div>
   );
 }
 
 export default function OrdersPage() {
   return (
-    <Suspense
-      fallback={
-        <div className="flex h-full items-center justify-center">
-          <div className="h-8 w-8 animate-spin rounded-full border-4 border-zinc-200 border-t-zinc-900"></div>
-        </div>
-      }
-    >
+    <Suspense fallback={<OrdersSkeleton />}>
       <OrdersContent />
     </Suspense>
   );

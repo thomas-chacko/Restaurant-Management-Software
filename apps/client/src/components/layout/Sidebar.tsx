@@ -23,8 +23,10 @@ import { cn } from "@/lib/utils";
 import { useAuthStore } from "@/store";
 import { ConfirmModal } from "@/components/ui/Modal";
 
+import { type UserRole } from "@/lib/roleRoutes";
+
 interface SidebarProps {
-  role: "admin" | "manager" | "kitchen" | "delivery";
+  role: UserRole;
   isOpen: boolean;
   onClose: () => void;
 }
@@ -33,7 +35,7 @@ interface MenuItem {
   href: string;
   label: string;
   icon: React.ElementType;
-  roles: ("admin" | "manager" | "kitchen" | "delivery")[];
+  roles: UserRole[];
 }
 
 // Single unified menu - filter by role when rendering
@@ -42,13 +44,13 @@ const allMenuItems: MenuItem[] = [
     href: "/dashboard", 
     label: "Dashboard", 
     icon: LayoutDashboard,
-    roles: ["admin", "manager", "kitchen", "delivery"]
+    roles: ["admin", "manager"]
   },
   { 
     href: "/orders", 
     label: "Orders", 
     icon: ShoppingBag,
-    roles: ["admin", "manager"]
+    roles: ["admin", "manager", "waiter"]
   },
   { 
     href: "/kitchen", 
@@ -72,7 +74,7 @@ const allMenuItems: MenuItem[] = [
     href: "/tables", 
     label: "Tables", 
     icon: Grid3x3,
-    roles: ["admin", "manager"]
+    roles: ["admin", "manager", "waiter"]
   },
   { 
     href: "/menu", 
@@ -127,7 +129,7 @@ const allMenuItems: MenuItem[] = [
     href: "/settings", 
     label: "Settings", 
     icon: Settings,
-    roles: ["admin", "manager"]
+    roles: ["admin", "manager", "waiter", "kitchen", "delivery"]
   },
 ];
 

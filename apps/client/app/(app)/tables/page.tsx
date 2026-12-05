@@ -1,310 +1,639 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
+import { useRouter } from "next/navigation";
+import { Users, Plus, Pencil, Trash2, UtensilsCrossed } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Users, Clock, DollarSign } from "lucide-react";
+import { Modal, ConfirmModal } from "@/components/ui/Modal";
+import { toast } from "@/components/ui/Toast";
+import { apiFetch } from "@/lib/apiClient";
+import { formatCurrency } from "@/lib/utils";
+import { useAuthStore } from "@/store/authStore";
 
-interface Table {
+type TableStatus = "available" | "occupied" | "reserved";
+
+interface TableItem {
   id: string;
-  name: string;
+  tableNumber: string;
   capacity: number;
-  status: "available" | "occupied" | "reserved";
-  currentOrder?: {
-    orderNumber: string;
-    guests: number;
-    startTime: Date;
-    amount: number;
-  };
+  status: TableStatus;
+  createdAt: string;
+  updatedAt: string;
 }
 
-const mockTables: Table[] = [
-  {
-    id: "1",
-    name: "T-01",
-    capacity: 2,
-    status: "available",
-  },
-  {
-    id: "2",
-    name: "T-02",
-    capacity: 4,
-    status: "occupied",
-    currentOrder: {
-      orderNumber: "ORD-1001",
-      guests: 3,
-      startTime: new Date(Date.now() - 45 * 60000),
-      amount: 125000,
-    },
-  },
-  {
-    id: "3",
-    name: "T-03",
-    capacity: 2,
-    status: "reserved",
-  },
-  {
-    id: "4",
-    name: "T-04",
-    capacity: 6,
-    status: "available",
-  },
-  {
-    id: "5",
-    name: "T-05",
-    capacity: 4,
-    status: "occupied",
-    currentOrder: {
-      orderNumber: "ORD-1002",
-      guests: 4,
-      startTime: new Date(Date.now() - 30 * 60000),
-      amount: 85000,
-    },
-  },
-  {
-    id: "6",
-    name: "T-06",
-    capacity: 2,
-    status: "available",
-  },
-  {
-    id: "7",
-    name: "T-07",
-    capacity: 8,
-    status: "reserved",
-  },
-  {
-    id: "8",
-    name: "T-08",
-    capacity: 4,
-    status: "occupied",
-    currentOrder: {
-      orderNumber: "ORD-1003",
-      guests: 2,
-      startTime: new Date(Date.now() - 60 * 60000),
-      amount: 156000,
-    },
-  },
-  {
-    id: "9",
-    name: "T-09",
-    capacity: 2,
-    status: "available",
-  },
-  {
-    id: "10",
-    name: "T-10",
-    capacity: 4,
-    status: "available",
-  },
-];
+interface TablesResponse {
+  success: boolean;
+  data: TableItem[];
+}
+
+interface TableResponse {
+  success: boolean;
+  data: TableItem;
+}
+
+interface ActiveDineInOrder {
+  id: string;
+  tableId: string | null;
+  total: number;
+}
+
+interface ActiveOrdersResponse {
+  success: boolean;
+  data: ActiveDineInOrder[];
+}
+
+const STATUS_BADGE_CLASS: Record<TableStatus, string> = {
+  available: "bg-green-100 text-green-800 border-green-200",
+  occupied: "bg-red-100 text-red-800 border-red-200",
+  reserved: "bg-blue-100 text-blue-800 border-blue-200",
+};
+
+const STATUS_CARD_CLASS: Record<TableStatus, string> = {
+  available: "bg-green-50/70 hover:bg-green-50 border-green-200",
+  occupied: "bg-red-50/70 hover:bg-red-50 border-red-200",
+  reserved: "bg-blue-50/70 hover:bg-blue-50 border-blue-200",
+};
+
+function TablesSkeleton() {
+  return (
+    <div className="p-4 md:p-6">
+      <div className="mb-6 flex items-center justify-between">
+        <div className="space-y-2">
+          <div className="h-6 w-28 animate-pulse rounded-lg bg-zinc-100" />
+          <div className="h-4 w-44 animate-pulse rounded-lg bg-zinc-100" />
+        </div>
+        <div className="h-11 w-28 animate-pulse rounded-lg bg-zinc-100" />
+      </div>
+
+      <div className="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
+        {[1, 2, 3, 4].map((i) => (
+          <div key={i} className="rounded-xl border border-zinc-200 bg-white p-4">
+            <div className="mb-2 h-4 w-20 animate-pulse rounded bg-zinc-100" />
+            <div className="h-7 w-12 animate-pulse rounded bg-zinc-100" />
+          </div>
+        ))}
+      </div>
+
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+        {[1, 2, 3, 4, 5, 6, 7, 8].map((i) => (
+          <div key={i} className="rounded-xl border border-zinc-200 bg-white p-4">
+            <div className="mb-3 flex items-center justify-between">
+              <div className="h-6 w-16 animate-pulse rounded bg-zinc-100" />
+              <div className="h-5 w-20 animate-pulse rounded-full bg-zinc-100" />
+            </div>
+            <div className="mb-4 h-4 w-24 animate-pulse rounded bg-zinc-100" />
+            <div className="h-11 w-full animate-pulse rounded-lg bg-zinc-100" />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 export default function TablesPage() {
-  const [tables, setTables] = useState<Table[]>(mockTables);
-  const [filterStatus, setFilterStatus] = useState<string>("all");
-  const [currentTime, setCurrentTime] = useState<number>(0);
+  const router = useRouter();
+  const accessToken = useAuthStore((s) => s.accessToken);
+  const user = useAuthStore((s) => s.user);
+  const canManage = user?.role === "admin" || user?.role === "manager";
+  const canUpdateStatus = canManage || user?.role === "waiter";
 
-  // Initialize and update current time on client side only
+  const [tables, setTables] = useState<TableItem[]>([]);
+  const [activeOrders, setActiveOrders] = useState<ActiveDineInOrder[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [filterStatus, setFilterStatus] = useState<"all" | TableStatus>("all");
+  const [updatingId, setUpdatingId] = useState<string | null>(null);
+
+  // Create modal
+  const [createOpen, setCreateOpen] = useState(false);
+  const [createLoading, setCreateLoading] = useState(false);
+  const [createError, setCreateError] = useState<string | null>(null);
+  const [createForm, setCreateForm] = useState<{
+    tableNumber: string;
+    capacity: string;
+    status: TableStatus;
+  }>({ tableNumber: "", capacity: "4", status: "available" });
+
+  // Edit modal
+  const [editTable, setEditTable] = useState<TableItem | null>(null);
+  const [editLoading, setEditLoading] = useState(false);
+  const [editError, setEditError] = useState<string | null>(null);
+  const [editForm, setEditForm] = useState<{
+    tableNumber: string;
+    capacity: string;
+    status: TableStatus;
+  }>({ tableNumber: "", capacity: "4", status: "available" });
+
+  // Delete confirm
+  const [deleteTarget, setDeleteTarget] = useState<TableItem | null>(null);
+  const [deleteLoading, setDeleteLoading] = useState(false);
+
+  const fetchTables = useCallback(async () => {
+    if (!accessToken) return;
+    const [tablesRes, ordersRes] = await Promise.all([
+      apiFetch<TablesResponse>("/api/tables", { accessToken }),
+      apiFetch<ActiveOrdersResponse>(
+        "/api/orders?type=dine-in&status=pending,cooking,ready,served&limit=100",
+        { accessToken },
+      ),
+    ]);
+    setTables(tablesRes.data);
+    setActiveOrders(ordersRes.data);
+    setError(null);
+  }, [accessToken]);
+
   useEffect(() => {
-    const timer = setInterval(() => {
-      setCurrentTime(Date.now());
-    }, 60000);
-
-    // Set initial time after first interval tick to avoid lint warning
-    const init = setTimeout(() => setCurrentTime(Date.now()), 0);
+    if (!accessToken) return;
+    let cancelled = false;
+    Promise.all([
+      apiFetch<TablesResponse>("/api/tables", { accessToken }),
+      apiFetch<ActiveOrdersResponse>(
+        "/api/orders?type=dine-in&status=pending,cooking,ready,served&limit=100",
+        { accessToken },
+      ),
+    ])
+      .then(([tablesRes, ordersRes]) => {
+        if (!cancelled) {
+          setTables(tablesRes.data);
+          setActiveOrders(ordersRes.data);
+          setError(null);
+        }
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          setError(err instanceof Error ? err.message : "Failed to load tables.");
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
 
     return () => {
-      clearInterval(timer);
-      clearTimeout(init);
+      cancelled = true;
     };
-  }, []);
+  }, [accessToken]);
 
-  const formatCurrency = (paise: number) => `₹${(paise / 100).toFixed(2)}`;
-  
-  const getTimeSince = (date: Date) => {
-    if (currentTime === 0) return "0m"; // During SSR
-    const minutes = Math.floor((currentTime - date.getTime()) / 60000);
-    if (minutes < 60) return `${minutes}m`;
-    const hours = Math.floor(minutes / 60);
-    return `${hours}h ${minutes % 60}m`;
-  };
-
-  const getStatusColor = (status: string) => {
-    switch (status) {
-      case "available":
-        return "bg-green-100 text-green-800 border-green-200";
-      case "occupied":
-        return "bg-red-100 text-red-800 border-red-200";
-      case "reserved":
-        return "bg-blue-100 text-blue-800 border-blue-200";
-      default:
-        return "bg-zinc-100 text-zinc-800 border-zinc-200";
+  const handleStatusChange = async (tableId: string, nextStatus: TableStatus) => {
+    setUpdatingId(tableId);
+    try {
+      const res = await apiFetch<TableResponse>(`/api/tables/${tableId}/status`, {
+        method: "PATCH",
+        accessToken,
+        body: JSON.stringify({ status: nextStatus }),
+      });
+      setTables((prev) => prev.map((t) => (t.id === tableId ? res.data : t)));
+      toast.success(`Table ${res.data.tableNumber} marked ${nextStatus}.`);
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Failed to update table status.");
+    } finally {
+      setUpdatingId(null);
     }
   };
 
-  const getStatusBgColor = (status: string) => {
-    switch (status) {
-      case "available":
-        return "bg-green-50 hover:bg-green-100 border-green-200";
-      case "occupied":
-        return "bg-red-50 hover:bg-red-100 border-red-200";
-      case "reserved":
-        return "bg-blue-50 hover:bg-blue-100 border-blue-200";
-      default:
-        return "bg-zinc-50 hover:bg-zinc-100 border-zinc-200";
+  const handleCreate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setCreateError(null);
+    const tableNumber = createForm.tableNumber.trim();
+    const capacity = Number(createForm.capacity);
+    if (!tableNumber) {
+      setCreateError("Table number is required.");
+      return;
+    }
+    if (!Number.isInteger(capacity) || capacity < 1) {
+      setCreateError("Capacity must be a whole number of at least 1.");
+      return;
+    }
+
+    setCreateLoading(true);
+    try {
+      await apiFetch<TableResponse>("/api/tables", {
+        method: "POST",
+        accessToken,
+        body: JSON.stringify({
+          tableNumber,
+          capacity,
+          status: createForm.status,
+        }),
+      });
+      setCreateOpen(false);
+      setCreateForm({ tableNumber: "", capacity: "4", status: "available" });
+      toast.success("Table created successfully.");
+      await fetchTables();
+    } catch (err: unknown) {
+      setCreateError(err instanceof Error ? err.message : "Failed to create table.");
+    } finally {
+      setCreateLoading(false);
     }
   };
 
-  const handleAssignTable = (tableId: string) => {
-    setTables(tables.map(t => 
-      t.id === tableId 
-        ? { 
-            ...t, 
-            status: "occupied" as const,
-            currentOrder: {
-              orderNumber: `ORD-${Math.floor(Math.random() * 9000) + 1000}`,
-              guests: Math.floor(Math.random() * t.capacity) + 1,
-              startTime: new Date(),
-              amount: 0,
-            }
-          }
-        : t
-    ));
+  const openEditModal = (table: TableItem) => {
+    setEditTable(table);
+    setEditError(null);
+    setEditForm({
+      tableNumber: table.tableNumber,
+      capacity: String(table.capacity),
+      status: table.status,
+    });
   };
 
-  const handleFreeTable = (tableId: string) => {
-    setTables(tables.map(t => 
-      t.id === tableId 
-        ? { ...t, status: "available" as const, currentOrder: undefined }
-        : t
-    ));
+  const handleUpdate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editTable) return;
+    setEditError(null);
+    const tableNumber = editForm.tableNumber.trim();
+    const capacity = Number(editForm.capacity);
+    if (!tableNumber) {
+      setEditError("Table number is required.");
+      return;
+    }
+    if (!Number.isInteger(capacity) || capacity < 1) {
+      setEditError("Capacity must be a whole number of at least 1.");
+      return;
+    }
+
+    setEditLoading(true);
+    try {
+      await apiFetch<TableResponse>(`/api/tables/${editTable.id}`, {
+        method: "PATCH",
+        accessToken,
+        body: JSON.stringify({
+          tableNumber,
+          capacity,
+          status: editForm.status,
+        }),
+      });
+      setEditTable(null);
+      toast.success("Table updated successfully.");
+      await fetchTables();
+    } catch (err: unknown) {
+      setEditError(err instanceof Error ? err.message : "Failed to update table.");
+    } finally {
+      setEditLoading(false);
+    }
   };
 
-  const filteredTables = filterStatus === "all" 
-    ? tables 
-    : tables.filter(t => t.status === filterStatus);
+  const handleDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleteLoading(true);
+    try {
+      await apiFetch(`/api/tables/${deleteTarget.id}`, {
+        method: "DELETE",
+        accessToken,
+      });
+      toast.success(`Table ${deleteTarget.tableNumber} deleted.`);
+      setDeleteTarget(null);
+      await fetchTables();
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Failed to delete table.");
+    } finally {
+      setDeleteLoading(false);
+    }
+  };
+
+  if (loading) {
+    return <TablesSkeleton />;
+  }
+
+  const filteredTables =
+    filterStatus === "all" ? tables : tables.filter((t) => t.status === filterStatus);
 
   const stats = {
     total: tables.length,
-    available: tables.filter(t => t.status === "available").length,
-    occupied: tables.filter(t => t.status === "occupied").length,
-    reserved: tables.filter(t => t.status === "reserved").length,
+    available: tables.filter((t) => t.status === "available").length,
+    occupied: tables.filter((t) => t.status === "occupied").length,
+    reserved: tables.filter((t) => t.status === "reserved").length,
   };
 
   return (
     <div className="p-4 md:p-6">
+      {/* Page Header */}
+      <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="text-xl font-bold text-zinc-900">Tables</h1>
+          <p className="text-sm text-zinc-500">Manage floor tables and seating status</p>
+        </div>
+        {canManage && (
+          <Button
+            type="button"
+            onClick={() => {
+              setCreateError(null);
+              setCreateOpen(true);
+            }}
+            className="min-h-[44px] cursor-pointer"
+          >
+            <Plus className="h-4 w-4" />
+            Add Table
+          </Button>
+        )}
+      </div>
+
+      {error && (
+        <div className="mb-6 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+          {error}
+        </div>
+      )}
+
       {/* Stats */}
-      <div className="mb-6 grid gap-4 grid-cols-2 lg:grid-cols-4">
-        <Card className={filterStatus === "all" ? "ring-2 ring-zinc-900" : ""}>
-          <CardContent className="p-4 cursor-pointer" onClick={() => setFilterStatus("all")}>
-            <div className="text-sm text-zinc-500 mb-1">Total Tables</div>
+      <div className="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
+        <Card
+          className={`cursor-pointer transition-colors ${
+            filterStatus === "all" ? "border-zinc-900 bg-zinc-50" : "hover:border-zinc-300"
+          }`}
+          onClick={() => setFilterStatus("all")}
+        >
+          <CardContent className="p-4">
+            <div className="mb-1 text-sm text-zinc-500">Total Tables</div>
             <div className="text-2xl font-bold">{stats.total}</div>
           </CardContent>
         </Card>
-        <Card className={filterStatus === "available" ? "ring-2 ring-green-500" : ""}>
-          <CardContent className="p-4 cursor-pointer" onClick={() => setFilterStatus("available")}>
-            <div className="text-sm text-zinc-500 mb-1">Available</div>
+        <Card
+          className={`cursor-pointer transition-colors ${
+            filterStatus === "available" ? "border-green-600 bg-green-50/40" : "hover:border-zinc-300"
+          }`}
+          onClick={() => setFilterStatus("available")}
+        >
+          <CardContent className="p-4">
+            <div className="mb-1 text-sm text-zinc-500">Available</div>
             <div className="text-2xl font-bold text-green-600">{stats.available}</div>
           </CardContent>
         </Card>
-        <Card className={filterStatus === "occupied" ? "ring-2 ring-red-500" : ""}>
-          <CardContent className="p-4 cursor-pointer" onClick={() => setFilterStatus("occupied")}>
-            <div className="text-sm text-zinc-500 mb-1">Occupied</div>
+        <Card
+          className={`cursor-pointer transition-colors ${
+            filterStatus === "occupied" ? "border-red-600 bg-red-50/40" : "hover:border-zinc-300"
+          }`}
+          onClick={() => setFilterStatus("occupied")}
+        >
+          <CardContent className="p-4">
+            <div className="mb-1 text-sm text-zinc-500">Occupied</div>
             <div className="text-2xl font-bold text-red-600">{stats.occupied}</div>
           </CardContent>
         </Card>
-        <Card className={filterStatus === "reserved" ? "ring-2 ring-blue-500" : ""}>
-          <CardContent className="p-4 cursor-pointer" onClick={() => setFilterStatus("reserved")}>
-            <div className="text-sm text-zinc-500 mb-1">Reserved</div>
+        <Card
+          className={`cursor-pointer transition-colors ${
+            filterStatus === "reserved" ? "border-blue-600 bg-blue-50/40" : "hover:border-zinc-300"
+          }`}
+          onClick={() => setFilterStatus("reserved")}
+        >
+          <CardContent className="p-4">
+            <div className="mb-1 text-sm text-zinc-500">Reserved</div>
             <div className="text-2xl font-bold text-blue-600">{stats.reserved}</div>
           </CardContent>
         </Card>
       </div>
 
       {/* Tables Grid */}
-      <div className="grid gap-4 grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
-        {filteredTables.map((table) => (
-          <Card 
-            key={table.id} 
-            className={`transition-all ${getStatusBgColor(table.status)}`}
-          >
-            <CardContent className="p-4">
-              {/* Table Header */}
-              <div className="mb-3 flex items-center justify-between">
-                <h3 className="text-lg font-bold">{table.name}</h3>
-                <Badge className={getStatusColor(table.status)}>
-                  {table.status}
-                </Badge>
-              </div>
-
-              {/* Table Info */}
-              <div className="mb-3 space-y-2 text-sm">
-                <div className="flex items-center gap-2 text-zinc-600">
-                  <Users className="h-4 w-4" />
-                  <span>Capacity: {table.capacity}</span>
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+        {filteredTables.map((table) => {
+          const isUpdating = updatingId === table.id;
+          const tableOrders = activeOrders.filter((o) => o.tableId === table.id);
+          const tableOrdersTotal = tableOrders.reduce((sum, o) => sum + o.total, 0);
+          return (
+            <Card key={table.id} className={`transition-colors ${STATUS_CARD_CLASS[table.status]}`}>
+              <CardContent className="p-4">
+                {/* Table Header */}
+                <div className="mb-3 flex items-center justify-between gap-2">
+                  <h3 className="text-lg font-bold text-zinc-900">{table.tableNumber}</h3>
+                  <Badge className={STATUS_BADGE_CLASS[table.status]}>{table.status}</Badge>
                 </div>
-                
-                {table.currentOrder && (
-                  <>
-                    <div className="flex items-center gap-2 text-zinc-600">
-                      <Users className="h-4 w-4" />
-                      <span>Guests: {table.currentOrder.guests}</span>
-                    </div>
-                    <div className="flex items-center gap-2 text-zinc-600">
-                      <Clock className="h-4 w-4" />
-                      <span>{getTimeSince(table.currentOrder.startTime)}</span>
-                    </div>
-                    {table.currentOrder.amount > 0 && (
-                      <div className="flex items-center gap-2 text-zinc-600">
-                        <DollarSign className="h-4 w-4" />
-                        <span>{formatCurrency(table.currentOrder.amount)}</span>
-                      </div>
-                    )}
-                  </>
-                )}
-              </div>
 
-              {/* Action Button */}
-              {table.status === "available" && (
-                <Button 
-                  onClick={() => handleAssignTable(table.id)} 
-                  size="sm" 
-                  className="w-full"
-                >
-                  Assign
-                </Button>
-              )}
-              {table.status === "occupied" && (
-                <Button 
-                  onClick={() => handleFreeTable(table.id)} 
-                  size="sm" 
-                  variant="outline" 
-                  className="w-full"
-                >
-                  Free Table
-                </Button>
-              )}
-              {table.status === "reserved" && (
-                <Button 
-                  onClick={() => handleAssignTable(table.id)} 
-                  size="sm" 
-                  variant="outline" 
-                  className="w-full"
-                >
-                  Confirm
-                </Button>
-              )}
-            </CardContent>
-          </Card>
-        ))}
+                {/* Table Info */}
+                <div className="mb-3 flex items-center justify-between text-sm text-zinc-600">
+                  <div className="flex items-center gap-2">
+                    <Users className="h-4 w-4" />
+                    <span>Capacity: {table.capacity}</span>
+                  </div>
+                  {canManage && (
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => openEditModal(table)}
+                        aria-label={`Edit ${table.tableNumber}`}
+                        className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg text-zinc-500 transition-colors hover:bg-white/80 hover:text-zinc-900"
+                      >
+                        <Pencil className="h-4 w-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDeleteTarget(table)}
+                        aria-label={`Delete ${table.tableNumber}`}
+                        className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg text-zinc-500 transition-colors hover:bg-white/80 hover:text-red-600"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                {tableOrders.length > 0 && (
+                  <div className="mb-3 rounded-lg bg-white/80 px-3 py-2 text-xs text-zinc-700">
+                    <span className="font-medium">
+                      {tableOrders.length} active {tableOrders.length === 1 ? "order" : "orders"}
+                    </span>
+                    {" · "}
+                    <span className="font-semibold text-zinc-900">
+                      {formatCurrency(tableOrdersTotal)}
+                    </span>
+                  </div>
+                )}
+
+                {/* Action Buttons */}
+                <div className="space-y-2">
+                  {canUpdateStatus && (
+                    <Button
+                      type="button"
+                      onClick={() => router.push(`/orders/new?tableId=${table.id}`)}
+                      className="min-h-[44px] w-full cursor-pointer"
+                    >
+                      <UtensilsCrossed className="h-4 w-4" />
+                      New Order
+                    </Button>
+                  )}
+                  {canUpdateStatus && table.status === "occupied" && (
+                    <Button
+                      type="button"
+                      onClick={() => handleStatusChange(table.id, "available")}
+                      disabled={isUpdating}
+                      variant="outline"
+                      className="min-h-[44px] w-full cursor-pointer"
+                    >
+                      {isUpdating ? "Updating..." : "Free Table"}
+                    </Button>
+                  )}
+                  {canUpdateStatus && table.status === "reserved" && (
+                    <Button
+                      type="button"
+                      onClick={() => handleStatusChange(table.id, "occupied")}
+                      disabled={isUpdating}
+                      variant="outline"
+                      className="min-h-[44px] w-full cursor-pointer"
+                    >
+                      {isUpdating ? "Updating..." : "Seat Guests"}
+                    </Button>
+                  )}
+                </div>
+              </CardContent>
+            </Card>
+          );
+        })}
       </div>
 
       {filteredTables.length === 0 && (
-        <div className="py-12 text-center text-zinc-400">
-          <p>No tables found</p>
+        <div className="py-12 text-center text-sm text-zinc-400">
+          No tables found
         </div>
       )}
+
+      {/* Create Table Modal */}
+      <Modal
+        open={createOpen}
+        onClose={() => !createLoading && setCreateOpen(false)}
+        title="Add Table"
+      >
+        <form onSubmit={handleCreate} className="space-y-4">
+          <div>
+            <label className="mb-1 block text-xs font-medium text-zinc-600">Table Number</label>
+            <input
+              type="text"
+              value={createForm.tableNumber}
+              onChange={(e) => setCreateForm((f) => ({ ...f, tableNumber: e.target.value }))}
+              placeholder="e.g. T-01"
+              disabled={createLoading}
+              className="w-full rounded-lg border border-zinc-200 px-3 py-2.5 text-sm text-zinc-900 transition-colors focus:border-zinc-400 focus:outline-none disabled:opacity-50"
+            />
+          </div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label className="mb-1 block text-xs font-medium text-zinc-600">Capacity</label>
+              <input
+                type="number"
+                min={1}
+                value={createForm.capacity}
+                onChange={(e) => setCreateForm((f) => ({ ...f, capacity: e.target.value }))}
+                disabled={createLoading}
+                className="w-full rounded-lg border border-zinc-200 px-3 py-2.5 text-sm text-zinc-900 transition-colors focus:border-zinc-400 focus:outline-none disabled:opacity-50"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-zinc-600">Initial Status</label>
+              <select
+                value={createForm.status}
+                onChange={(e) =>
+                  setCreateForm((f) => ({ ...f, status: e.target.value as TableStatus }))
+                }
+                disabled={createLoading}
+                className="w-full rounded-lg border border-zinc-200 bg-white px-3 py-2.5 text-sm text-zinc-900 transition-colors focus:border-zinc-400 focus:outline-none disabled:opacity-50"
+              >
+                <option value="available">Available</option>
+                <option value="reserved">Reserved</option>
+                <option value="occupied">Occupied</option>
+              </select>
+            </div>
+          </div>
+
+          {createError && <p className="text-xs text-red-600">{createError}</p>}
+
+          <div className="flex justify-end gap-2 pt-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setCreateOpen(false)}
+              disabled={createLoading}
+              className="min-h-[44px] cursor-pointer"
+            >
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              disabled={createLoading}
+              className="min-h-[44px] cursor-pointer"
+            >
+              {createLoading ? "Creating..." : "Create Table"}
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Edit Table Modal */}
+      <Modal
+        open={Boolean(editTable)}
+        onClose={() => !editLoading && setEditTable(null)}
+        title={`Edit Table ${editTable?.tableNumber ?? ""}`}
+      >
+        <form onSubmit={handleUpdate} className="space-y-4">
+          <div>
+            <label className="mb-1 block text-xs font-medium text-zinc-600">Table Number</label>
+            <input
+              type="text"
+              value={editForm.tableNumber}
+              onChange={(e) => setEditForm((f) => ({ ...f, tableNumber: e.target.value }))}
+              disabled={editLoading}
+              className="w-full rounded-lg border border-zinc-200 px-3 py-2.5 text-sm text-zinc-900 transition-colors focus:border-zinc-400 focus:outline-none disabled:opacity-50"
+            />
+          </div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label className="mb-1 block text-xs font-medium text-zinc-600">Capacity</label>
+              <input
+                type="number"
+                min={1}
+                value={editForm.capacity}
+                onChange={(e) => setEditForm((f) => ({ ...f, capacity: e.target.value }))}
+                disabled={editLoading}
+                className="w-full rounded-lg border border-zinc-200 px-3 py-2.5 text-sm text-zinc-900 transition-colors focus:border-zinc-400 focus:outline-none disabled:opacity-50"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-zinc-600">Status</label>
+              <select
+                value={editForm.status}
+                onChange={(e) =>
+                  setEditForm((f) => ({ ...f, status: e.target.value as TableStatus }))
+                }
+                disabled={editLoading}
+                className="w-full rounded-lg border border-zinc-200 bg-white px-3 py-2.5 text-sm text-zinc-900 transition-colors focus:border-zinc-400 focus:outline-none disabled:opacity-50"
+              >
+                <option value="available">Available</option>
+                <option value="reserved">Reserved</option>
+                <option value="occupied">Occupied</option>
+              </select>
+            </div>
+          </div>
+
+          {editError && <p className="text-xs text-red-600">{editError}</p>}
+
+          <div className="flex justify-end gap-2 pt-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setEditTable(null)}
+              disabled={editLoading}
+              className="min-h-[44px] cursor-pointer"
+            >
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              disabled={editLoading}
+              className="min-h-[44px] cursor-pointer"
+            >
+              {editLoading ? "Saving..." : "Save Changes"}
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Delete Confirm Modal */}
+      <ConfirmModal
+        open={Boolean(deleteTarget)}
+        onClose={() => !deleteLoading && setDeleteTarget(null)}
+        onConfirm={handleDelete}
+        title="Delete Table"
+        description={`Are you sure you want to delete table ${deleteTarget?.tableNumber ?? ""}?`}
+        confirmLabel={deleteLoading ? "Deleting..." : "Delete"}
+        variant="danger"
+      />
     </div>
   );
 }

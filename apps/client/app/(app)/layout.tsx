@@ -20,6 +20,10 @@ const pageTitles: Record<string, { title: string; description?: string }> = {
     title: "Orders",
     description: "Manage and track all orders",
   },
+  "/orders/new": {
+    title: "New Order",
+    description: "Create a dine-in, takeaway, or delivery order",
+  },
   "/billing": {
     title: "Billing",
     description: "Process payments and close bills",
@@ -114,16 +118,10 @@ export default function AppLayout({
     return null;
   }
 
-  // TODO: add waiter to Sidebar role type
-  const sidebarRole =
-    user.role === "waiter"
-      ? "manager"
-      : (user.role as "admin" | "manager" | "kitchen" | "delivery");
-
   return (
     <div className="flex h-screen overflow-hidden bg-zinc-50">
       <Sidebar
-        role={sidebarRole}
+        role={user.role}
         isOpen={sidebarOpen}
         onClose={() => setSidebarOpen(false)}
       />
@@ -132,7 +130,6 @@ export default function AppLayout({
           title={pageInfo.title}
           description={pageInfo.description}
           onMenuClick={() => setSidebarOpen(true)}
-          notificationCount={3}
         />
         <main className="flex-1 overflow-y-auto">
           {children}

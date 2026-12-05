@@ -42,8 +42,12 @@ export const createOrderSchema = z.object({
     if (data.type === 'dine-in') {
       return !!data.tableId;
     }
-    // If delivery/takeaway, customer info is required
-    if (data.type === 'delivery' || data.type === 'takeaway') {
+    // If delivery, customer info + address are required
+    if (data.type === 'delivery') {
+      return !!data.customerName && !!data.customerPhone && !!data.customerAddress;
+    }
+    // If takeaway, customer name + phone are required
+    if (data.type === 'takeaway') {
       return !!data.customerName && !!data.customerPhone;
     }
     return true;
@@ -89,5 +93,14 @@ export const applyDiscountSchema = z.object({
  */
 export const processPaymentSchema = z.object({
   paymentMethod: z.enum(['cash', 'card', 'upi', 'online']),
+  version: z.number().int().min(1),
+});
+
+/**
+ * VOID ORDER SCHEMA
+ * Validates voiding a completed order (admin only)
+ */
+export const voidOrderSchema = z.object({
+  reason: z.string().min(5, 'Reason must be at least 5 characters'),
   version: z.number().int().min(1),
 });

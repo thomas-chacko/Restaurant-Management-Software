@@ -27,10 +27,13 @@ export const recordStockMovementSchema = z.object({
     if (data.type === 'consumption' || data.type === 'waste') {
       return data.quantity < 0; // Consumption/waste must be negative
     }
-    return true; // Adjustment can be either
+    if (data.type === 'adjustment') {
+      return !!data.reason && data.reason.trim().length >= 5; // Adjustment requires reason
+    }
+    return true;
   },
   {
-    message: 'Invalid quantity for movement type',
+    message: 'Invalid quantity for movement type (adjustment requires a reason of at least 5 characters)',
   }
 );
 

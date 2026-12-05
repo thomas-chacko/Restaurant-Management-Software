@@ -68,3 +68,23 @@
     display: none;
   }
 }
+
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  .print-receipt,
+  .print-receipt * {
+    visibility: visible;
+  }
+  .print-receipt {
+    position: fixed;
+    left: 50%;
+    top: 0;
+    transform: translateX(-50%);
+    width: 320px;
+    max-width: 100%;
+    background: #fff;
+    padding: 16px;
+  }
+}

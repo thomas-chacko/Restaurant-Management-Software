@@ -1,248 +1,577 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect, useCallback } from "react";
+import { Truck, MapPin, Phone, UserCheck, Banknote, CheckCircle2 } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Search, MapPin, Phone, Bike } from "lucide-react";
+import { Modal } from "@/components/ui/Modal";
+import { toast } from "@/components/ui/Toast";
+import { apiFetch } from "@/lib/apiClient";
+import { formatCurrency, formatDate } from "@/lib/utils";
+import { useAuthStore } from "@/store/authStore";
+
+interface Rider {
+  id: string;
+  name: string;
+  phone: string;
+  activeDeliveries: number;
+}
 
 interface DeliveryOrder {
   id: string;
-  orderNumber: string;
-  customerName: string;
-  phone: string;
-  address: string;
-  items: number;
-  amount: number;
-  status: "pending" | "assigned" | "picked-up" | "delivered";
-  rider?: string;
-  createdAt: Date;
+  orderNumber: number;
+  status: string;
+  customerName: string | null;
+  customerPhone: string | null;
+  customerAddress: string | null;
+  total: number;
+  assignment: {
+    deliveryUserId: string;
+    riderName: string;
+    assignedAt: string;
+    pickedUpAt: string | null;
+    deliveredAt: string | null;
+  } | null;
+  createdAt: string;
 }
 
-const mockOrders: DeliveryOrder[] = [
-  {
-    id: "1",
-    orderNumber: "ORD-1001",
-    customerName: "Rajesh Kumar",
-    phone: "+91 98765 43210",
-    address: "123, MG Road, Bangalore - 560001",
-    items: 3,
-    amount: 125000,
-    status: "pending",
-    createdAt: new Date(Date.now() - 5 * 60000),
-  },
-  {
-    id: "2",
-    orderNumber: "ORD-1002",
-    customerName: "Priya Sharma",
-    phone: "+91 98765 43211",
-    address: "456, Brigade Road, Bangalore - 560002",
-    items: 2,
-    amount: 85000,
-    status: "assigned",
-    rider: "Ramesh (Bike #12)",
-    createdAt: new Date(Date.now() - 15 * 60000),
-  },
-  {
-    id: "3",
-    orderNumber: "ORD-1003",
-    customerName: "Amit Patel",
-    phone: "+91 98765 43212",
-    address: "789, Koramangala, Bangalore - 560034",
-    items: 4,
-    amount: 156000,
-    status: "picked-up",
-    rider: "Suresh (Bike #05)",
-    createdAt: new Date(Date.now() - 25 * 60000),
-  },
-];
+interface CashHandover {
+  id: string;
+  deliveryUserId: string;
+  deliveryUserName: string;
+  amount: number;
+  orderIds: string[];
+  verified: boolean;
+  notes: string | null;
+  createdAt: string;
+}
 
-const mockRiders = [
-  { id: "1", name: "Ramesh", bike: "#12", status: "busy" },
-  { id: "2", name: "Suresh", bike: "#05", status: "busy" },
-  { id: "3", name: "Kumar", bike: "#08", status: "available" },
-  { id: "4", name: "Vijay", bike: "#15", status: "available" },
-];
+function DeliverySkeleton() {
+  return (
+    <div className="p-4 md:p-6">
+      <div className="mb-6 space-y-2">
+        <div className="h-6 w-36 animate-pulse rounded-lg bg-zinc-100" />
+        <div className="h-4 w-56 animate-pulse rounded-lg bg-zinc-100" />
+      </div>
+      <div className="mb-6 flex gap-2">
+        <div className="h-11 w-32 animate-pulse rounded-lg bg-zinc-100" />
+        <div className="h-11 w-36 animate-pulse rounded-lg bg-zinc-100" />
+      </div>
+      <div className="grid gap-4 lg:grid-cols-2">
+        {[1, 2, 3, 4].map((i) => (
+          <div key={i} className="h-44 animate-pulse rounded-xl border border-zinc-200 bg-white p-5" />
+        ))}
+      </div>
+    </div>
+  );
+}
 
 export default function DeliveryPage() {
-  const [orders, setOrders] = useState<DeliveryOrder[]>(mockOrders);
-  const [searchQuery, setSearchQuery] = useState("");
+  const accessToken = useAuthStore((s) => s.accessToken);
+  const user = useAuthStore((s) => s.user);
+  const canAssign = user?.role === "admin" || user?.role === "manager";
+  const isDelivery = user?.role === "delivery";
 
-  const formatCurrency = (paise: number) => `₹${(paise / 100).toFixed(2)}`;
+  const [tab, setTab] = useState<"orders" | "handovers">("orders");
+  const [orders, setOrders] = useState<DeliveryOrder[]>([]);
+  const [riders, setRiders] = useState<Rider[]>([]);
+  const [handovers, setHandovers] = useState<CashHandover[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
 
-  const getStatusColor = (status: string) => {
-    switch (status) {
-      case "pending":
-        return "bg-amber-100 text-amber-800 border-amber-200";
-      case "assigned":
-        return "bg-blue-100 text-blue-800 border-blue-200";
-      case "picked-up":
-        return "bg-purple-100 text-purple-800 border-purple-200";
-      case "delivered":
-        return "bg-green-100 text-green-800 border-green-200";
-      default:
-        return "bg-zinc-100 text-zinc-800 border-zinc-200";
+  // Assign modal
+  const [assignOrder, setAssignOrder] = useState<DeliveryOrder | null>(null);
+  const [selectedRiderId, setSelectedRiderId] = useState("");
+  const [assignLoading, setAssignLoading] = useState(false);
+
+  // Cash handover modal
+  const [handoverOpen, setHandoverOpen] = useState(false);
+  const [handoverAmountRupees, setHandoverAmountRupees] = useState("");
+  const [selectedOrderIds, setSelectedOrderIds] = useState<string[]>([]);
+  const [handoverNotes, setHandoverNotes] = useState("");
+  const [handoverLoading, setHandoverLoading] = useState(false);
+
+  const loadData = useCallback(async () => {
+    if (!accessToken) return;
+    const [ordersRes, handoversRes, ridersRes] = await Promise.all([
+      apiFetch<{ success: boolean; data: DeliveryOrder[] }>("/api/delivery/orders?limit=50", {
+        accessToken,
+      }),
+      apiFetch<{ success: boolean; data: CashHandover[] }>(
+        "/api/delivery/cash-handover?limit=50",
+        { accessToken },
+      ),
+      canAssign
+        ? apiFetch<{ success: boolean; data: Rider[] }>("/api/delivery/riders", {
+            accessToken,
+          })
+        : Promise.resolve({ success: true, data: [] as Rider[] }),
+    ]);
+    setOrders(ordersRes.data);
+    setHandovers(handoversRes.data);
+    setRiders(ridersRes.data);
+    setError(null);
+  }, [accessToken, canAssign]);
+
+  useEffect(() => {
+    if (!accessToken) return;
+    let cancelled = false;
+    Promise.all([
+      apiFetch<{ success: boolean; data: DeliveryOrder[] }>("/api/delivery/orders?limit=50", {
+        accessToken,
+      }),
+      apiFetch<{ success: boolean; data: CashHandover[] }>(
+        "/api/delivery/cash-handover?limit=50",
+        { accessToken },
+      ),
+      canAssign
+        ? apiFetch<{ success: boolean; data: Rider[] }>("/api/delivery/riders", {
+            accessToken,
+          })
+        : Promise.resolve({ success: true, data: [] as Rider[] }),
+    ])
+      .then(([ordersRes, handoversRes, ridersRes]) => {
+        if (!cancelled) {
+          setOrders(ordersRes.data);
+          setHandovers(handoversRes.data);
+          setRiders(ridersRes.data);
+          setError(null);
+        }
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          setError(err instanceof Error ? err.message : "Failed to load delivery data.");
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [accessToken, canAssign]);
+
+  const handleAssign = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!assignOrder || !selectedRiderId) return;
+    setAssignLoading(true);
+    try {
+      await apiFetch("/api/delivery/assign", {
+        method: "POST",
+        accessToken,
+        body: JSON.stringify({ orderId: assignOrder.id, deliveryUserId: selectedRiderId }),
+      });
+      toast.success(`Rider assigned to #${assignOrder.orderNumber}.`);
+      setAssignOrder(null);
+      setSelectedRiderId("");
+      await loadData();
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Failed to assign rider.");
+    } finally {
+      setAssignLoading(false);
     }
   };
 
-  const handleAssignRider = (orderId: string, rider: string) => {
-    setOrders(orders.map(o => 
-      o.id === orderId 
-        ? { ...o, status: "assigned" as const, rider }
-        : o
-    ));
+  const handleDeliveryStatus = async (orderId: string, payload: { pickedUp?: boolean; delivered?: boolean }) => {
+    setBusyId(orderId);
+    try {
+      await apiFetch(`/api/delivery/${orderId}/status`, {
+        method: "PATCH",
+        accessToken,
+        body: JSON.stringify(payload),
+      });
+      toast.success(payload.delivered ? "Marked as delivered." : "Marked out for delivery.");
+      await loadData();
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Failed to update status.");
+    } finally {
+      setBusyId(null);
+    }
   };
 
-  const handleStatusChange = (orderId: string, newStatus: DeliveryOrder["status"]) => {
-    setOrders(orders.map(o => 
-      o.id === orderId 
-        ? { ...o, status: newStatus }
-        : o
-    ));
+  const handleSubmitHandover = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const amount = Math.round(Number(handoverAmountRupees) * 100);
+    if (!Number.isFinite(amount) || amount < 0) {
+      toast.error("Enter a valid amount.");
+      return;
+    }
+    if (selectedOrderIds.length === 0) {
+      toast.error("Select at least one delivered order.");
+      return;
+    }
+
+    setHandoverLoading(true);
+    try {
+      await apiFetch("/api/delivery/cash-handover", {
+        method: "POST",
+        accessToken,
+        body: JSON.stringify({
+          amount,
+          orderIds: selectedOrderIds,
+          ...(handoverNotes.trim() ? { notes: handoverNotes.trim() } : {}),
+        }),
+      });
+      toast.success("Cash handover submitted.");
+      setHandoverOpen(false);
+      setHandoverAmountRupees("");
+      setSelectedOrderIds([]);
+      setHandoverNotes("");
+      await loadData();
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Failed to submit cash handover.");
+    } finally {
+      setHandoverLoading(false);
+    }
   };
 
-  const filteredOrders = orders.filter(o => 
-    o.orderNumber.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    o.customerName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    o.phone.includes(searchQuery)
-  );
-
-  const stats = {
-    pending: orders.filter(o => o.status === "pending").length,
-    assigned: orders.filter(o => o.status === "assigned").length,
-    pickedUp: orders.filter(o => o.status === "picked-up").length,
-    delivered: orders.filter(o => o.status === "delivered").length,
+  const handleVerifyHandover = async (id: string) => {
+    setBusyId(id);
+    try {
+      await apiFetch(`/api/delivery/cash-handover/${id}/verify`, {
+        method: "PATCH",
+        accessToken,
+        body: JSON.stringify({ verified: true }),
+      });
+      toast.success("Cash handover verified.");
+      await loadData();
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Verification failed.");
+    } finally {
+      setBusyId(null);
+    }
   };
+
+  if (loading) {
+    return <DeliverySkeleton />;
+  }
+
+  const deliveredOrders = orders.filter((o) => o.status === "delivered");
 
   return (
     <div className="p-4 md:p-6">
-      {/* Stats */}
-      <div className="mb-6 grid gap-4 grid-cols-2 lg:grid-cols-4">
-        <Card>
-          <CardContent className="p-4">
-            <div className="text-sm text-zinc-500 mb-1">Pending</div>
-            <div className="text-2xl font-bold text-amber-600">{stats.pending}</div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-4">
-            <div className="text-sm text-zinc-500 mb-1">Assigned</div>
-            <div className="text-2xl font-bold text-blue-600">{stats.assigned}</div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-4">
-            <div className="text-sm text-zinc-500 mb-1">Out for Delivery</div>
-            <div className="text-2xl font-bold text-purple-600">{stats.pickedUp}</div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-4">
-            <div className="text-sm text-zinc-500 mb-1">Delivered Today</div>
-            <div className="text-2xl font-bold text-green-600">{stats.delivered}</div>
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* Search */}
-      <div className="mb-4">
-        <div className="relative">
-          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
-          <input
-            type="text"
-            placeholder="Search by order, customer or phone..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full rounded-lg border border-zinc-200 py-2 pl-10 pr-4 text-sm transition-colors hover:border-zinc-300 focus:border-zinc-400 focus:outline-none"
-          />
+      <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="text-xl font-bold text-zinc-900">Delivery Management</h1>
+          <p className="text-sm text-zinc-500">
+            Assign riders, track deliveries, and reconcile COD cash
+          </p>
         </div>
+        {(isDelivery || canAssign) && (
+          <Button
+            type="button"
+            onClick={() => setHandoverOpen(true)}
+            className="min-h-[44px] cursor-pointer"
+          >
+            <Banknote className="h-4 w-4" />
+            Submit Cash Handover
+          </Button>
+        )}
       </div>
 
-      {/* Orders List */}
-      <div className="space-y-4">
-        {filteredOrders.map((order) => (
-          <Card key={order.id}>
-            <CardContent className="p-4">
-              <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-                {/* Order Info */}
-                <div className="flex-1">
-                  <div className="mb-2 flex items-center gap-2">
-                    <h3 className="font-semibold text-lg">{order.orderNumber}</h3>
-                    <Badge className={getStatusColor(order.status)}>
-                      {order.status}
-                    </Badge>
-                  </div>
-                  
-                  <div className="space-y-2 text-sm">
-                    <div className="flex items-start gap-2">
-                      <MapPin className="h-4 w-4 mt-0.5 text-zinc-400" />
-                      <div>
-                        <p className="font-medium">{order.customerName}</p>
-                        <p className="text-zinc-500">{order.address}</p>
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-2 text-zinc-600">
-                      <Phone className="h-4 w-4 text-zinc-400" />
-                      <span>{order.phone}</span>
-                    </div>
-                    {order.rider && (
-                      <div className="flex items-center gap-2 text-zinc-600">
-                        <Bike className="h-4 w-4 text-zinc-400" />
-                        <span>{order.rider}</span>
-                      </div>
-                    )}
-                    <div className="pt-2 flex justify-between border-t border-zinc-200">
-                      <span className="text-zinc-600">{order.items} items</span>
-                      <span className="font-bold">{formatCurrency(order.amount)}</span>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Actions */}
-                <div className="flex flex-col gap-2 lg:w-48">
-                  {order.status === "pending" && (
-                    <div className="space-y-2">
-                      <p className="text-xs text-zinc-500">Assign to rider:</p>
-                      {mockRiders.filter(r => r.status === "available").map(rider => (
-                        <Button
-                          key={rider.id}
-                          onClick={() => handleAssignRider(order.id, `${rider.name} (Bike ${rider.bike})`)}
-                          variant="outline"
-                          size="sm"
-                          className="w-full"
-                        >
-                          {rider.name} {rider.bike}
-                        </Button>
-                      ))}
-                    </div>
-                  )}
-                  {order.status === "assigned" && (
-                    <Button onClick={() => handleStatusChange(order.id, "picked-up")} className="w-full">
-                      Mark Picked Up
-                    </Button>
-                  )}
-                  {order.status === "picked-up" && (
-                    <Button onClick={() => handleStatusChange(order.id, "delivered")} className="w-full">
-                      Mark Delivered
-                    </Button>
-                  )}
-                  {order.status === "delivered" && (
-                    <Badge variant="outline" className="text-sm py-2 justify-center">
-                      ✓ Completed
-                    </Badge>
-                  )}
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-        ))}
+      {/* Tabs */}
+      <div className="mb-6 flex gap-2">
+        <button
+          type="button"
+          onClick={() => setTab("orders")}
+          className={`min-h-[44px] cursor-pointer rounded-lg px-4 text-sm font-medium transition-colors ${
+            tab === "orders"
+              ? "bg-zinc-900 text-white"
+              : "border border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50"
+          }`}
+        >
+          Deliveries ({orders.length})
+        </button>
+        <button
+          type="button"
+          onClick={() => setTab("handovers")}
+          className={`min-h-[44px] cursor-pointer rounded-lg px-4 text-sm font-medium transition-colors ${
+            tab === "handovers"
+              ? "bg-zinc-900 text-white"
+              : "border border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50"
+          }`}
+        >
+          Cash Handovers ({handovers.length})
+        </button>
       </div>
 
-      {filteredOrders.length === 0 && (
-        <div className="py-12 text-center text-zinc-400">
-          <p>No delivery orders found</p>
+      {error && (
+        <div className="mb-6 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+          {error}
         </div>
       )}
+
+      {tab === "orders" ? (
+        <div className="grid gap-4 lg:grid-cols-2">
+          {orders.map((order) => {
+            const isBusy = busyId === order.id;
+            return (
+              <Card key={order.id} className="border-zinc-200 bg-white">
+                <CardContent className="p-4 md:p-5">
+                  <div className="mb-3 flex items-start justify-between gap-2">
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <h3 className="text-lg font-bold text-zinc-900">#{order.orderNumber}</h3>
+                        <Badge variant="outline" className="capitalize">
+                          {order.status.replace(/_/g, " ")}
+                        </Badge>
+                      </div>
+                      <p className="mt-1 text-xs text-zinc-500">{formatDate(order.createdAt)}</p>
+                    </div>
+                    <p className="text-lg font-bold text-zinc-900">
+                      {formatCurrency(order.total)}
+                    </p>
+                  </div>
+
+                  <div className="mb-4 space-y-1.5 rounded-lg bg-zinc-50 p-3 text-xs text-zinc-700">
+                    <p className="font-medium text-zinc-900">{order.customerName ?? "Customer"}</p>
+                    {order.customerPhone && (
+                      <p className="flex items-center gap-1.5">
+                        <Phone className="h-3.5 w-3.5" />
+                        {order.customerPhone}
+                      </p>
+                    )}
+                    {order.customerAddress && (
+                      <p className="flex items-start gap-1.5">
+                        <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                        <span>{order.customerAddress}</span>
+                      </p>
+                    )}
+                    {order.assignment && (
+                      <p className="flex items-center gap-1.5 font-medium text-zinc-900">
+                        <Truck className="h-3.5 w-3.5" />
+                        Rider: {order.assignment.riderName}
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap justify-end gap-2">
+                    {canAssign && (order.status === "ready" || order.status === "assigned") && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() => {
+                          setAssignOrder(order);
+                          setSelectedRiderId(order.assignment?.deliveryUserId ?? "");
+                        }}
+                        className="min-h-[44px] cursor-pointer"
+                      >
+                        <UserCheck className="h-4 w-4" />
+                        {order.assignment ? "Reassign Rider" : "Assign Rider"}
+                      </Button>
+                    )}
+
+                    {order.status === "assigned" && (
+                      <Button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => handleDeliveryStatus(order.id, { pickedUp: true })}
+                        className="min-h-[44px] cursor-pointer"
+                      >
+                        <Truck className="h-4 w-4" />
+                        {isBusy ? "Updating..." : "Picked Up"}
+                      </Button>
+                    )}
+
+                    {order.status === "out_for_delivery" && (
+                      <Button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => handleDeliveryStatus(order.id, { delivered: true })}
+                        className="min-h-[44px] cursor-pointer bg-green-600 hover:bg-green-700"
+                      >
+                        <CheckCircle2 className="h-4 w-4" />
+                        {isBusy ? "Updating..." : "Mark Delivered"}
+                      </Button>
+                    )}
+                  </div>
+                </CardContent>
+              </Card>
+            );
+          })}
+          {orders.length === 0 && (
+            <div className="col-span-full py-12 text-center text-sm text-zinc-400">
+              No delivery orders found
+            </div>
+          )}
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {handovers.map((h) => (
+            <Card key={h.id} className="border-zinc-200 bg-white">
+              <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <p className="text-sm font-semibold text-zinc-900">{h.deliveryUserName}</p>
+                    <Badge
+                      className={
+                        h.verified
+                          ? "bg-green-100 text-green-800 border-green-200"
+                          : "bg-amber-100 text-amber-800 border-amber-200"
+                      }
+                    >
+                      {h.verified ? "Verified" : "Pending Verification"}
+                    </Badge>
+                  </div>
+                  <p className="mt-1 text-xs text-zinc-500">
+                    {h.orderIds.length} orders · {formatDate(h.createdAt)}
+                    {h.notes ? ` · ${h.notes}` : ""}
+                  </p>
+                </div>
+                <div className="flex items-center gap-3">
+                  <span className="text-lg font-bold text-zinc-900">
+                    {formatCurrency(h.amount)}
+                  </span>
+                  {canAssign && !h.verified && (
+                    <Button
+                      type="button"
+                      disabled={busyId === h.id}
+                      onClick={() => handleVerifyHandover(h.id)}
+                      className="min-h-[44px] cursor-pointer"
+                    >
+                      {busyId === h.id ? "Verifying..." : "Verify"}
+                    </Button>
+                  )}
+                </div>
+              </CardContent>
+            </Card>
+          ))}
+          {handovers.length === 0 && (
+            <div className="py-12 text-center text-sm text-zinc-400">
+              No cash handovers recorded
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Assign Rider Modal */}
+      <Modal
+        open={Boolean(assignOrder)}
+        onClose={() => !assignLoading && setAssignOrder(null)}
+        title={`Assign Rider — #${assignOrder?.orderNumber ?? ""}`}
+      >
+        <form onSubmit={handleAssign} className="space-y-4">
+          <select
+            value={selectedRiderId}
+            onChange={(e) => setSelectedRiderId(e.target.value)}
+            className="h-11 w-full rounded-lg border border-zinc-200 bg-white px-3 text-sm focus:border-zinc-400 focus:outline-none"
+          >
+            <option value="">Select delivery rider...</option>
+            {riders.map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.name} ({r.activeDeliveries} active)
+              </option>
+            ))}
+          </select>
+          <div className="flex justify-end gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setAssignOrder(null)}
+              className="min-h-[44px] cursor-pointer"
+            >
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              disabled={assignLoading || !selectedRiderId}
+              className="min-h-[44px] cursor-pointer"
+            >
+              {assignLoading ? "Assigning..." : "Assign"}
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Cash Handover Modal */}
+      <Modal
+        open={handoverOpen}
+        onClose={() => !handoverLoading && setHandoverOpen(false)}
+        title="Submit Cash Handover"
+      >
+        <form onSubmit={handleSubmitHandover} className="space-y-4">
+          <div>
+            <label className="mb-1 block text-xs font-medium text-zinc-600">
+              Amount Collected (₹)
+            </label>
+            <input
+              type="number"
+              step="0.01"
+              min="0"
+              value={handoverAmountRupees}
+              onChange={(e) => setHandoverAmountRupees(e.target.value)}
+              placeholder="e.g. 1250"
+              className="h-11 w-full rounded-lg border border-zinc-200 px-3 text-sm focus:border-zinc-400 focus:outline-none"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-medium text-zinc-600">
+              Delivered Orders
+            </label>
+            <div className="max-h-40 space-y-1.5 overflow-y-auto rounded-lg border border-zinc-200 p-2">
+              {deliveredOrders.length === 0 ? (
+                <p className="py-4 text-center text-xs text-zinc-400">
+                  No delivered orders available
+                </p>
+              ) : (
+                deliveredOrders.map((o) => {
+                  const checked = selectedOrderIds.includes(o.id);
+                  return (
+                    <label
+                      key={o.id}
+                      className="flex cursor-pointer items-center justify-between rounded p-2 text-xs hover:bg-zinc-50"
+                    >
+                      <span className="flex items-center gap-2">
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={(e) => {
+                            setSelectedOrderIds((prev) =>
+                              e.target.checked
+                                ? [...prev, o.id]
+                                : prev.filter((id) => id !== o.id),
+                            );
+                          }}
+                          className="h-4 w-4 cursor-pointer"
+                        />
+                        #{o.orderNumber} · {o.customerName ?? "Customer"}
+                      </span>
+                      <span className="font-semibold">{formatCurrency(o.total)}</span>
+                    </label>
+                  );
+                })
+              )}
+            </div>
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-medium text-zinc-600">
+              Notes (Optional)
+            </label>
+            <input
+              type="text"
+              value={handoverNotes}
+              onChange={(e) => setHandoverNotes(e.target.value)}
+              placeholder="Shift handover notes"
+              className="h-11 w-full rounded-lg border border-zinc-200 px-3 text-sm focus:border-zinc-400 focus:outline-none"
+            />
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setHandoverOpen(false)}
+              className="min-h-[44px] cursor-pointer"
+            >
+              Cancel
+            </Button>
+            <Button type="submit" disabled={handoverLoading} className="min-h-[44px] cursor-pointer">
+              {handoverLoading ? "Submitting..." : "Submit"}
+            </Button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 }

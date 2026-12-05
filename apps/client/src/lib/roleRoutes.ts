@@ -41,9 +41,9 @@ export const ROLE_ALLOWED_ROUTES: Record<string, string[]> = {
     "/reports",
     "/settings",
   ],
-  waiter: ["/orders"],
-  kitchen: ["/kitchen"],
-  delivery: ["/delivery"],
+  waiter: ["/orders", "/tables", "/settings", "/profile"],
+  kitchen: ["/kitchen", "/settings", "/profile"],
+  delivery: ["/delivery", "/settings", "/profile"],
 };
 
 export function canAccess(role: string, pathname: string): boolean {
