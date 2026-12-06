@@ -325,7 +325,8 @@ Negative quantity = stock removed
 
 ### Stock Deduction
 
-- Stock is deducted when order is marked `completed`
+- Stock is deducted immediately when an order is placed (`consumption` movement)
+- If an order is `cancelled` or `voided`, stock is restored (`adjustment` movement)
 - If stock goes negative, system logs a warning but allows the order
 - Admin/manager reviews negative stock in reports
 

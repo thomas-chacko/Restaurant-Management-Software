@@ -104,25 +104,54 @@ function formatMetadataValue(key: string, value: unknown): string {
   return String(value);
 }
 
+function MetadataValueText({
+  field,
+  value,
+  className,
+}: {
+  field: string;
+  value: unknown;
+  className?: string;
+}) {
+  const formatted = formatMetadataValue(field, value);
+  const isUrl = typeof value === "string" && /^https?:\/\//i.test(value);
+
+  if (isUrl) {
+    return (
+      <a
+        href={value}
+        target="_blank"
+        rel="noopener noreferrer"
+        title={value}
+        className={`inline-block max-w-[200px] truncate align-bottom underline ${className ?? ""}`}
+      >
+        {formatted}
+      </a>
+    );
+  }
+
+  return <span className={`break-all ${className ?? ""}`}>{formatted}</span>;
+}
+
 function MetadataPreview({ metadata }: { metadata: Record<string, unknown> | null }) {
   if (!metadata || Object.keys(metadata).length === 0) return <span className="text-zinc-300">—</span>;
   
   const entries = Object.entries(metadata);
   
   return (
-    <div className="space-y-1">
+    <div className="min-w-0 space-y-1">
       {entries.map(([k, v]) => {
         // Check if this is a "changes" object with old/new values
         if (k === 'changes' && typeof v === 'object' && v !== null) {
           const changes = v as Record<string, { old: unknown; new: unknown }>;
           return (
-            <div key={k} className="space-y-0.5">
+            <div key={k} className="space-y-1">
               {Object.entries(changes).map(([field, change]) => (
-                <div key={field} className="flex items-center gap-1.5 text-xs">
-                  <span className="font-medium text-zinc-600">{field}:</span>
-                  <span className="text-red-600">{formatMetadataValue(field, change.old)}</span>
-                  <ArrowRight className="h-3 w-3 text-zinc-400" />
-                  <span className="text-green-600">{formatMetadataValue(field, change.new)}</span>
+                <div key={field} className="flex flex-wrap items-center gap-1.5 text-xs">
+                  <span className="shrink-0 font-medium text-zinc-600">{field}:</span>
+                  <MetadataValueText field={field} value={change.old} className="text-red-600" />
+                  <ArrowRight className="h-3 w-3 shrink-0 text-zinc-400" />
+                  <MetadataValueText field={field} value={change.new} className="text-green-600" />
                 </div>
               ))}
             </div>
@@ -133,7 +162,7 @@ function MetadataPreview({ metadata }: { metadata: Record<string, unknown> | nul
         return (
           <div key={k} className="text-xs text-zinc-500">
             <span className="font-medium text-zinc-600">{k}:</span>{' '}
-            <span className="text-zinc-500">{formatMetadataValue(k, v)}</span>
+            <MetadataValueText field={k} value={v} className="text-zinc-500" />
           </div>
         );
       })}
@@ -357,7 +386,7 @@ export default function AuditLogsPage() {
                     <td className="px-5 py-3.5 text-xs text-zinc-500 capitalize">
                       {log.resourceType ?? "—"}
                     </td>
-                    <td className="px-5 py-3.5 max-w-sm">
+                    <td className="max-w-sm overflow-hidden px-5 py-3.5">
                       <MetadataPreview metadata={log.metadata} />
                     </td>
                     <td className="px-5 py-3.5 font-mono text-xs text-zinc-400">
