@@ -453,18 +453,24 @@ export default function DeliveryPage() {
         title={`Assign Rider — #${assignOrder?.orderNumber ?? ""}`}
       >
         <form onSubmit={handleAssign} className="space-y-4">
-          <select
-            value={selectedRiderId}
-            onChange={(e) => setSelectedRiderId(e.target.value)}
-            className="h-11 w-full rounded-lg border border-zinc-200 bg-white px-3 text-sm focus:border-zinc-400 focus:outline-none"
-          >
-            <option value="">Select delivery rider...</option>
-            {riders.map((r) => (
-              <option key={r.id} value={r.id}>
-                {r.name} ({r.activeDeliveries} active)
-              </option>
-            ))}
-          </select>
+          {riders.length === 0 ? (
+            <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
+              No active delivery riders found. Go to <strong>Users → Add Staff</strong> and create an active user with the <strong>Delivery</strong> role.
+            </p>
+          ) : (
+            <select
+              value={selectedRiderId}
+              onChange={(e) => setSelectedRiderId(e.target.value)}
+              className="h-11 w-full rounded-lg border border-zinc-200 bg-white px-3 text-sm focus:border-zinc-400 focus:outline-none"
+            >
+              <option value="">Select delivery rider...</option>
+              {riders.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.name} ({r.activeDeliveries} active)
+                </option>
+              ))}
+            </select>
+          )}
           <div className="flex justify-end gap-2">
             <Button
               type="button"

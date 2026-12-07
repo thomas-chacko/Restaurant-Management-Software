@@ -175,11 +175,13 @@ async function assertOrderReadableByUser(
   }
 }
 
-async function recordOrderStockConsumption(
+async function recordOrderStockMovement(
   tx: Parameters<Parameters<typeof db.transaction>[0]>[0],
   orderId: string,
   orderNumber: number,
   userId: string,
+  direction: 'deduct' | 'restore',
+  reasonLabel: string,
 ) {
   const items = await tx
     .select({
@@ -191,32 +193,35 @@ async function recordOrderStockConsumption(
 
   if (items.length === 0) return;
 
+  const isDeduct = direction === 'deduct';
   await tx.insert(stockMovements).values(
     items.map((item) => ({
       menuItemId: item.menuItemId,
-      type: 'consumption' as const,
-      quantity: -item.quantity,
-      reason: `Order #${orderNumber} completed`,
+      type: isDeduct ? ('consumption' as const) : ('adjustment' as const),
+      quantity: isDeduct ? -item.quantity : item.quantity,
+      reason: `Order #${orderNumber} ${reasonLabel}`,
       referenceId: orderId,
       createdBy: userId,
     })),
   );
 
-  const uniqueItemIds = Array.from(new Set(items.map((i) => i.menuItemId)));
-  const stockTotals = await tx
-    .select({
-      menuItemId: stockMovements.menuItemId,
-      total: sql<number>`COALESCE(SUM(${stockMovements.quantity}), 0)::int`,
-    })
-    .from(stockMovements)
-    .where(inArray(stockMovements.menuItemId, uniqueItemIds))
-    .groupBy(stockMovements.menuItemId);
+  if (isDeduct) {
+    const uniqueItemIds = Array.from(new Set(items.map((i) => i.menuItemId)));
+    const stockTotals = await tx
+      .select({
+        menuItemId: stockMovements.menuItemId,
+        total: sql<number>`COALESCE(SUM(${stockMovements.quantity}), 0)::int`,
+      })
+      .from(stockMovements)
+      .where(inArray(stockMovements.menuItemId, uniqueItemIds))
+      .groupBy(stockMovements.menuItemId);
 
-  for (const row of stockTotals) {
-    if (Number(row.total) < 0) {
-      logger.warn(
-        `Low/negative stock after Order #${orderNumber}: menuItemId=${row.menuItemId}, stock=${row.total}`,
-      );
+    for (const row of stockTotals) {
+      if (Number(row.total) < 0) {
+        logger.warn(
+          `Low/negative stock after Order #${orderNumber}: menuItemId=${row.menuItemId}, stock=${row.total}`,
+        );
+      }
     }
   }
 }
@@ -333,6 +338,15 @@ export const OrderService = {
           .set({ status: 'occupied', updatedAt: new Date() })
           .where(eq(tables.id, targetTable.id));
       }
+
+      await recordOrderStockMovement(
+        tx,
+        newOrder.id,
+        newOrder.orderNumber,
+        requestingUser.id,
+        'deduct',
+        'placed',
+      );
 
       await tx.insert(auditLogs).values({
         userId: requestingUser.id,
@@ -521,12 +535,14 @@ export const OrderService = {
         }
       }
 
-      if (input.status === ORDER_STATUS.COMPLETED) {
-        await recordOrderStockConsumption(
+      if (input.status === ORDER_STATUS.CANCELLED) {
+        await recordOrderStockMovement(
           tx,
           id,
           existing.orderNumber,
           requestingUser.id,
+          'restore',
+          'cancelled',
         );
       }
 
@@ -683,13 +699,6 @@ export const OrderService = {
         }
       }
 
-      await recordOrderStockConsumption(
-        tx,
-        id,
-        existing.orderNumber,
-        requestingUser.id,
-      );
-
       await tx.insert(auditLogs).values({
         userId: requestingUser.id,
         action: 'order_paid_completed',
@@ -746,6 +755,15 @@ export const OrderService = {
           'Order was modified by another user. Please refresh and try again.',
         );
       }
+
+      await recordOrderStockMovement(
+        tx,
+        id,
+        existing.orderNumber,
+        requestingUser.id,
+        'restore',
+        'voided',
+      );
 
       await tx.insert(auditLogs).values({
         userId: requestingUser.id,

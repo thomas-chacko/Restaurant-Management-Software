@@ -87,10 +87,13 @@ function NewOrderContent() {
   const initialTableId = searchParams.get("tableId") ?? "";
 
   const accessToken = useAuthStore((s) => s.accessToken);
+  const user = useAuthStore((s) => s.user);
+  const canReadStock = user?.role === "admin" || user?.role === "manager";
 
   const [tables, setTables] = useState<TableOption[]>([]);
   const [categories, setCategories] = useState<CategoryOption[]>([]);
   const [menuItems, setMenuItems] = useState<MenuItemOption[]>([]);
+  const [stockMap, setStockMap] = useState<Record<string, number>>({});
   const [taxSettings, setTaxSettings] = useState<TaxSettings>({
     taxEnabled: true,
     taxRatePercent: 5,
@@ -124,13 +127,27 @@ function NewOrderContent() {
         { accessToken },
       ),
       apiFetch<{ success: boolean; data: TaxSettings }>("/api/settings/tax", { accessToken }),
+      canReadStock
+        ? apiFetch<{
+            success: boolean;
+            data: { menuItemId: string; currentStock: number }[];
+          }>("/api/stock?limit=100", { accessToken })
+        : Promise.resolve({
+            success: true,
+            data: [] as { menuItemId: string; currentStock: number }[],
+          }),
     ])
-      .then(([tablesRes, categoriesRes, menuRes, taxRes]) => {
+      .then(([tablesRes, categoriesRes, menuRes, taxRes, stockRes]) => {
         if (!cancelled) {
           setTables(tablesRes.data);
           setCategories(categoriesRes.data);
           setMenuItems(menuRes.data);
           setTaxSettings(taxRes.data);
+          const nextStockMap: Record<string, number> = {};
+          for (const row of stockRes.data) {
+            nextStockMap[row.menuItemId] = row.currentStock;
+          }
+          setStockMap(nextStockMap);
           setError(null);
         }
       })
@@ -146,7 +163,7 @@ function NewOrderContent() {
     return () => {
       cancelled = true;
     };
-  }, [accessToken]);
+  }, [accessToken, canReadStock]);
 
   const updateCartQty = (item: MenuItemOption, delta: number) => {
     setCart((prev) => {
@@ -471,24 +488,53 @@ function NewOrderContent() {
                       qty > 0 ? "border-zinc-900" : "border-zinc-200 hover:border-zinc-300"
                     }`}
                   >
-                    <div className="mb-3">
-                      <div className="mb-1 flex items-center justify-between gap-2">
-                        <span
-                          className={`inline-block h-2.5 w-2.5 shrink-0 rounded-full ${
-                            item.isVeg ? "bg-green-600" : "bg-red-600"
-                          }`}
-                          title={item.isVeg ? "Veg" : "Non-Veg"}
-                        />
-                        <span className="text-sm font-bold text-zinc-900">
-                          {formatCurrency(item.price)}
-                        </span>
+                    <div className="mb-3 flex items-start gap-3">
+                      <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-zinc-100 bg-zinc-50">
+                        {item.imageUrl ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            src={item.imageUrl}
+                            alt={item.name}
+                            className="h-full w-full object-cover"
+                          />
+                        ) : (
+                          <UtensilsCrossed className="h-5 w-5 text-zinc-300" />
+                        )}
                       </div>
-                      <h3 className="text-sm font-semibold text-zinc-900">{item.name}</h3>
-                      {item.description && (
-                        <p className="mt-1 line-clamp-2 text-xs text-zinc-500">
-                          {item.description}
-                        </p>
-                      )}
+                      <div className="min-w-0 flex-1">
+                        <div className="mb-1 flex items-center justify-between gap-2">
+                          <span
+                            className={`inline-block h-2.5 w-2.5 shrink-0 rounded-full ${
+                              item.isVeg ? "bg-green-600" : "bg-red-600"
+                            }`}
+                            title={item.isVeg ? "Veg" : "Non-Veg"}
+                          />
+                          <span className="text-sm font-bold text-zinc-900">
+                            {formatCurrency(item.price)}
+                          </span>
+                        </div>
+                        <h3 className="truncate text-sm font-semibold text-zinc-900">
+                          {item.name}
+                        </h3>
+                        {canReadStock && stockMap[item.id] !== undefined && (
+                          <p
+                            className={`mt-0.5 text-[11px] font-medium ${
+                              stockMap[item.id] <= 0
+                                ? "text-red-600"
+                                : stockMap[item.id] <= 10
+                                ? "text-amber-600"
+                                : "text-zinc-500"
+                            }`}
+                          >
+                            Stock: {stockMap[item.id]}
+                          </p>
+                        )}
+                        {item.description && (
+                          <p className="mt-0.5 line-clamp-2 text-xs text-zinc-500">
+                            {item.description}
+                          </p>
+                        )}
+                      </div>
                     </div>
 
                     {qty === 0 ? (

@@ -17,13 +17,39 @@ interface DashboardData {
   completedToday: number;
   totalTables: number;
   occupiedTables: number;
+  pendingHandovers: number;
+  lowStockCount: number;
+  statusCounts: {
+    pending: number;
+    cooking: number;
+    ready: number;
+    served: number;
+    assigned: number;
+    out_for_delivery: number;
+    delivered: number;
+  };
   recentOrders: {
     id: string;
     orderNumber: number;
     type: string;
     status: string;
     total: number;
+    tableNumber: string | null;
+    customerName: string | null;
+    riderName: string | null;
     createdAt: string;
+    updatedAt: string;
+  }[];
+  last7Days: {
+    date: string;
+    revenue: number;
+    orderCount: number;
+  }[];
+  byType: {
+    type: string;
+    orderCount: number;
+    activeCount: number;
+    revenue: number;
   }[];
 }
 
@@ -131,6 +157,163 @@ export default function DashboardPage() {
             </Card>
           </div>
 
+          {/* Live Operations Strip */}
+          <div className="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <button
+              type="button"
+              onClick={() => router.push("/kitchen")}
+              className="flex cursor-pointer items-center justify-between rounded-xl border border-zinc-200 bg-white px-4 py-3 text-left transition-colors hover:border-zinc-300"
+            >
+              <div>
+                <p className="text-xs font-medium text-zinc-500">Kitchen Queue</p>
+                <p className="mt-0.5 text-sm font-semibold text-zinc-900">
+                  {data.statusCounts.pending} Ordered · {data.statusCounts.cooking} Preparing ·{" "}
+                  {data.statusCounts.ready} Ready
+                </p>
+              </div>
+            </button>
+            <button
+              type="button"
+              onClick={() => router.push("/delivery")}
+              className="flex cursor-pointer items-center justify-between rounded-xl border border-zinc-200 bg-white px-4 py-3 text-left transition-colors hover:border-zinc-300"
+            >
+              <div>
+                <p className="text-xs font-medium text-zinc-500">Delivery Live</p>
+                <p className="mt-0.5 text-sm font-semibold text-zinc-900">
+                  {data.statusCounts.assigned} Assigned · {data.statusCounts.out_for_delivery} Out ·{" "}
+                  {data.statusCounts.delivered} Delivered
+                </p>
+              </div>
+            </button>
+            <button
+              type="button"
+              onClick={() => router.push("/delivery")}
+              className="flex cursor-pointer items-center justify-between rounded-xl border border-zinc-200 bg-white px-4 py-3 text-left transition-colors hover:border-zinc-300"
+            >
+              <div>
+                <p className="text-xs font-medium text-zinc-500">Pending Cash Handovers</p>
+                <p className="mt-0.5 text-sm font-semibold text-zinc-900">
+                  {data.pendingHandovers} to verify
+                </p>
+              </div>
+            </button>
+            <button
+              type="button"
+              onClick={() => router.push("/inventory")}
+              className="flex cursor-pointer items-center justify-between rounded-xl border border-zinc-200 bg-white px-4 py-3 text-left transition-colors hover:border-zinc-300"
+            >
+              <div>
+                <p className="text-xs font-medium text-zinc-500">Low Stock Items</p>
+                <p
+                  className={`mt-0.5 text-sm font-semibold ${
+                    data.lowStockCount > 0 ? "text-amber-600" : "text-zinc-900"
+                  }`}
+                >
+                  {data.lowStockCount} items ≤ 10
+                </p>
+              </div>
+            </button>
+          </div>
+
+          <div className="mb-6 grid gap-4 lg:grid-cols-2">
+            {/* Chart 1: Last 7 Days Revenue */}
+            <Card className="border-zinc-200 bg-white">
+              <CardContent className="p-5">
+                <div className="mb-4 flex items-center justify-between">
+                  <div>
+                    <h2 className="text-base font-semibold text-zinc-900">
+                      Last 7 Days Revenue
+                    </h2>
+                    <p className="text-xs text-zinc-500">Completed orders per day</p>
+                  </div>
+                </div>
+                {(() => {
+                  const maxRev = Math.max(...data.last7Days.map((d) => d.revenue), 1);
+                  return (
+                    <div className="flex h-44 items-end gap-2 pt-4">
+                      {data.last7Days.map((day) => {
+                        const heightPct =
+                          day.revenue > 0 ? Math.max(8, Math.round((day.revenue / maxRev) * 100)) : 4;
+                        return (
+                          <div
+                            key={day.date}
+                            className="group flex flex-1 flex-col items-center gap-1.5"
+                            title={`${day.date}: ${formatCurrency(day.revenue)} (${day.orderCount} orders)`}
+                          >
+                            <span className="text-[10px] font-medium text-zinc-500 opacity-0 transition-opacity group-hover:opacity-100">
+                              {formatCurrency(day.revenue)}
+                            </span>
+                            <div className="flex h-28 w-full items-end">
+                              <div
+                                className={`w-full rounded-t-md transition-all ${
+                                  day.revenue > 0
+                                    ? "bg-zinc-900 group-hover:bg-zinc-700"
+                                    : "bg-zinc-100"
+                                }`}
+                                style={{ height: `${heightPct}%` }}
+                              />
+                            </div>
+                            <span className="text-[11px] text-zinc-500">{day.date}</span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  );
+                })()}
+              </CardContent>
+            </Card>
+
+            {/* Chart 2: Revenue by Order Type */}
+            <Card className="border-zinc-200 bg-white">
+              <CardContent className="p-5">
+                <div className="mb-4">
+                  <h2 className="text-base font-semibold text-zinc-900">
+                    Revenue by Order Type
+                  </h2>
+                  <p className="text-xs text-zinc-500">Completed orders breakdown</p>
+                </div>
+                {(() => {
+                  const totalTypeRev = data.byType.reduce((s, r) => s + r.revenue, 0);
+                  const types = ["dine-in", "takeaway", "delivery"];
+                  const map = new Map(data.byType.map((r) => [r.type, r]));
+                  return (
+                    <div className="space-y-4 pt-2">
+                      {types.map((t) => {
+                        const row = map.get(t) ?? {
+                          type: t,
+                          orderCount: 0,
+                          activeCount: 0,
+                          revenue: 0,
+                        };
+                        const pct =
+                          totalTypeRev > 0 ? Math.round((row.revenue / totalTypeRev) * 100) : 0;
+                        return (
+                          <div key={t} className="space-y-1.5">
+                            <div className="flex items-center justify-between text-xs">
+                              <span className="font-medium capitalize text-zinc-700">
+                                {t} ({row.orderCount} completed
+                                {row.activeCount > 0 ? ` · ${row.activeCount} active` : ""})
+                              </span>
+                              <span className="font-semibold text-zinc-900">
+                                {formatCurrency(row.revenue)} ({pct}%)
+                              </span>
+                            </div>
+                            <div className="h-2.5 w-full overflow-hidden rounded-full bg-zinc-100">
+                              <div
+                                className="h-full rounded-full bg-zinc-900 transition-all"
+                                style={{ width: `${pct}%` }}
+                              />
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  );
+                })()}
+              </CardContent>
+            </Card>
+          </div>
+
           <Card className="border-zinc-200 bg-white">
             <CardContent className="p-5">
               <h2 className="mb-4 text-base font-semibold text-zinc-900">Recent Orders</h2>
@@ -142,7 +325,7 @@ export default function DashboardPage() {
                     className="flex cursor-pointer items-center justify-between py-3 transition-colors hover:bg-zinc-50"
                   >
                     <div>
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
                         <span className="text-sm font-bold text-zinc-900">
                           #{order.orderNumber}
                         </span>
@@ -152,9 +335,22 @@ export default function DashboardPage() {
                         <Badge variant="secondary" className="capitalize">
                           {order.status.replace(/_/g, " ")}
                         </Badge>
+                        {order.tableNumber && (
+                          <span className="text-xs text-zinc-500">
+                            Table {order.tableNumber}
+                          </span>
+                        )}
+                        {order.customerName && (
+                          <span className="text-xs text-zinc-500">{order.customerName}</span>
+                        )}
+                        {order.riderName && (
+                          <Badge className="bg-sky-50 text-sky-700 border-sky-200">
+                            Rider: {order.riderName}
+                          </Badge>
+                        )}
                       </div>
                       <p className="mt-0.5 text-xs text-zinc-500">
-                        {formatDate(order.createdAt)}
+                        {formatDate(order.updatedAt)}
                       </p>
                     </div>
                     <span className="text-sm font-bold text-zinc-900">
